@@ -100,6 +100,15 @@ describe('labels', () => {
   test('stockLabel', () => {
     assert.equal(stockLabel(12), '12 in stock');
     assert.equal(stockLabel(null), 'In stock');
+    assert.equal(stockLabel(12, 'in_stock'), '12 in stock');
+    assert.equal(stockLabel(null, null), 'In stock');
+  });
+
+  test('stockLabel does not claim stock nobody confirmed', () => {
+    assert.equal(stockLabel(null, 'unknown'), 'Stock not confirmed');
+    assert.equal(stockLabel(4, 'unknown'), 'Stock not confirmed');
+    assert.equal(stockLabel(null, 'low_stock'), 'Low stock');
+    assert.equal(stockLabel(2, 'low_stock'), '2 in stock (low)');
   });
 
   test('coverageLabel', () => {

@@ -94,9 +94,18 @@ export function estimateReasonLabel(basis) {
   return ESTIMATE_REASONS[basis] ?? null;
 }
 
-/** Stock as words: null -> 'In stock', 12 -> '12 in stock'. */
-export function stockLabel(stockQuantity) {
-  return Number.isFinite(stockQuantity) ? `${stockQuantity} in stock` : 'In stock';
+/**
+ * Stock as words: null -> 'In stock', 12 -> '12 in stock'.
+ *
+ * `availability` is what the store's data says about the product, when it
+ * says anything: 'unknown' means the price is listed but nobody confirmed the
+ * product is on the shelf, and that is said instead of "In stock".
+ */
+export function stockLabel(stockQuantity, availability = null) {
+  if (availability === 'unknown') return 'Stock not confirmed';
+  const counted = Number.isFinite(stockQuantity);
+  if (availability === 'low_stock') return counted ? `${stockQuantity} in stock (low)` : 'Low stock';
+  return counted ? `${stockQuantity} in stock` : 'In stock';
 }
 
 /** 'Has everything' or 'Missing 2 of 8', from a result's coverage. */

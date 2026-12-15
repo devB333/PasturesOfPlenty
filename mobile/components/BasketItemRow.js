@@ -41,7 +41,7 @@ export function BasketItemRow({ item, showPriceAge }) {
         {formatPackageSize(product.packageQuantity, product.packageUnit)} each
       </Text>
       <Text style={styles.detail}>
-        Recipe needs {recipeAmount(item.lines)} {'·'} {stockLabel(item.stockQuantity)}
+        Recipe needs {recipeAmount(item.lines)} {'·'} {stockLabel(item.stockQuantity, item.availability)}
       </Text>
 
       {estimateReason ? <Text style={[styles.note, { color: colors.warning }]}>Estimated: {estimateReason}</Text> : null}
