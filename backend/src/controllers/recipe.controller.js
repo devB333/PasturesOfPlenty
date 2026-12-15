@@ -6,6 +6,14 @@ export function createRecipeController({ recipeService, matchService }) {
       sendSuccess(res, await recipeService.createRecipe(req.validated.body), 201);
     },
 
+    async listRecipes(req, res) {
+      sendSuccess(res, await recipeService.listRecipes());
+    },
+
+    async updateRecipe(req, res) {
+      sendSuccess(res, await recipeService.updateRecipe(req.params.id, req.validated.body));
+    },
+
     async getRecipe(req, res) {
       sendSuccess(res, await recipeService.getRecipe(req.params.id));
     },

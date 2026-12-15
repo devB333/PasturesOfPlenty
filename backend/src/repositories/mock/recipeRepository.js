@@ -22,6 +22,19 @@ export function createMockRecipeRepository(seed = []) {
       return recipe ? structuredClone(recipe) : null;
     },
 
+    /**
+     * Replaces the given fields of a stored recipe and stamps `updatedAt`.
+     * `id` and `createdAt` cannot be changed. Returns null for an unknown id.
+     */
+    async update(id, changes) {
+      const index = recipes.findIndex((item) => item.id === id);
+      if (index === -1) return null;
+
+      const { id: _id, createdAt: _createdAt, ...allowed } = structuredClone(changes);
+      recipes[index] = { ...recipes[index], ...allowed, updatedAt: new Date().toISOString() };
+      return structuredClone(recipes[index]);
+    },
+
     /** All recipes, most recently created first. */
     async findAll() {
       return structuredClone(recipes).reverse();

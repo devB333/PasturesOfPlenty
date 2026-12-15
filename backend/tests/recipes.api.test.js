@@ -313,6 +313,141 @@ describe('recipe endpoints', () => {
     });
   });
 
+  describe('GET /api/recipes', () => {
+    test('lists recipes newest first, as summaries without their lines', async () => {
+      const fresh = await startTestServer();
+      try {
+        const postTo = (body) =>
+          fetch(`${fresh.baseUrl}/api/recipes`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          }).then((res) => res.json());
+
+        const empty = await (await fetch(`${fresh.baseUrl}/api/recipes`)).json();
+        assert.deepEqual(empty, { success: true, data: [] });
+
+        const first = await postTo({ title: 'First', text: '2 eggs' });
+        const second = await postTo({ title: 'Second', text: '1 cup flour\n1 tsp salt' });
+        const list = await (await fetch(`${fresh.baseUrl}/api/recipes`)).json();
+
+        assert.deepEqual(list.data, [
+          { id: second.data.id, title: 'Second', createdAt: second.data.createdAt, updatedAt: null, ingredientCount: 2 },
+          { id: first.data.id, title: 'First', createdAt: first.data.createdAt, updatedAt: null, ingredientCount: 1 },
+        ]);
+      } finally {
+        await fresh.close();
+      }
+    });
+  });
+
+  describe('PUT /api/recipes/:id', () => {
+    const put = async (id, body) => {
+      const res = await fetch(`${server.baseUrl}/api/recipes/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      return { status: res.status, body: await res.json() };
+    };
+    const create = async () => (await post({ title: 'Pancakes', text: 'For the batter:\n2 cups flour\n1 cup milk\n2 eggs' })).body.data;
+
+    test('replaces the ingredient lines and re-matches them', async () => {
+      const recipe = await create();
+      const response = await put(recipe.id, {
+        ingredients: [
+          { name: 'flour', quantity: 3, unit: 'cup' },
+          { name: 'whole milk', quantity: 1, unit: 'cup' },
+          { name: 'butter', quantity: 2, unit: 'tbsp', preparation: 'melted' },
+        ],
+      });
+
+      assert.equal(response.status, 200);
+      const { data } = response.body;
+      assert.equal(data.id, recipe.id);
+      assert.deepEqual(data.ingredients.map((line) => [line.name, line.quantity, line.matchStatus]), [
+        ['flour', 3, 'matched'],
+        ['whole milk', 1, 'matched'],
+        ['butter', 2, 'matched'],
+      ]);
+      assert.deepEqual(data.summary, { ingredientCount: 3, matchedCount: 3, unmatchedCount: 0 });
+    });
+
+    test('keeps the id, creation time, title, original text, and skipped lines', async () => {
+      const recipe = await create();
+      const { data } = (await put(recipe.id, { ingredients: [{ name: 'eggs', quantity: 2 }] })).body;
+
+      assert.equal(data.createdAt, recipe.createdAt);
+      assert.equal(data.title, 'Pancakes');
+      assert.equal(data.text, recipe.text);
+      assert.equal(data.source, 'text');
+      assert.deepEqual(data.skippedLines, recipe.skippedLines);
+      assert.equal(recipe.updatedAt, null);
+      assert.ok(!Number.isNaN(Date.parse(data.updatedAt)));
+    });
+
+    test('changes the title when one is given', async () => {
+      const recipe = await create();
+      const { data } = (await put(recipe.id, { title: ' Better Pancakes ', ingredients: [{ name: 'eggs' }] })).body;
+
+      assert.equal(data.title, 'Better Pancakes');
+    });
+
+    test('a chosen ingredientId settles an unmatched line', async () => {
+      const recipe = await create();
+      assert.equal(recipe.ingredients.find((line) => line.name === 'milk').matchStatus, 'unmatched');
+
+      const { data } = (await put(recipe.id, { ingredients: [{ name: 'milk', quantity: 1, unit: 'cup', ingredientId: 'ing-006' }] })).body;
+
+      assert.equal(data.ingredients[0].matchStatus, 'matched');
+      assert.equal(data.ingredients[0].matchMethod, 'selected');
+      assert.equal(data.ingredients[0].ingredient.name, 'whole milk');
+    });
+
+    test('the change is what later reads and matches see', async () => {
+      const recipe = await create();
+      await put(recipe.id, { ingredients: [{ name: 'salt' }] });
+
+      const fetched = await get(`/api/recipes/${recipe.id}`);
+      assert.deepEqual(fetched.body.data.ingredients.map((line) => line.name), ['salt']);
+
+      const list = await get('/api/recipes');
+      const entry = list.body.data.find((item) => item.id === recipe.id);
+      assert.equal(entry.ingredientCount, 1);
+      assert.ok(entry.updatedAt);
+    });
+
+    test('an unknown recipe is a 404, and nothing is created', async () => {
+      const response = await put('no-such-recipe', { ingredients: [{ name: 'salt' }] });
+
+      assert.equal(response.status, 404);
+      assert.equal(response.body.error.code, 'NOT_FOUND');
+    });
+
+    test('validates the lines like POST does, and leaves the recipe untouched on failure', async () => {
+      const recipe = await create();
+
+      assert.deepEqual(issuePaths(await put(recipe.id, {})), ['body.ingredients']);
+      assert.deepEqual(issuePaths(await put(recipe.id, { ingredients: [] })), ['body.ingredients']);
+      assert.deepEqual(issuePaths(await put(recipe.id, { ingredients: [{ name: '', unit: 'smidgen' }] })), [
+        'body.ingredients[0].name',
+        'body.ingredients[0].unit',
+      ]);
+      assert.deepEqual(issuePaths(await put(recipe.id, { ingredients: [{ name: 'milk', ingredientId: 'ing-999' }] })), [
+        'body.ingredients[0].ingredientId',
+      ]);
+      assert.deepEqual(issuePaths(await put(recipe.id, { title: 5, ingredients: [{ name: 'salt' }] })), ['body.title']);
+
+      const fetched = await get(`/api/recipes/${recipe.id}`);
+      assert.deepEqual(fetched.body.data, recipe);
+    });
+
+    test('text is not accepted: an edit is always structured', async () => {
+      const recipe = await create();
+      assert.deepEqual(issuePaths(await put(recipe.id, { text: '2 eggs' })), ['body.ingredients']);
+    });
+  });
+
   describe('GET /api/recipes/:id', () => {
     test('returns the recipe exactly as it was returned on creation', async () => {
       const created = await post({ text: ALFREDO });

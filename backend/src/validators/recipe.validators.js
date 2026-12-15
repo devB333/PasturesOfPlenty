@@ -52,6 +52,19 @@ function ingredientLine(item, path, issues) {
   };
 }
 
+/** The `ingredients` array of a request: 1 to 200 structured lines. */
+function ingredientLines(value, issues) {
+  if (!Array.isArray(value)) {
+    issues.push({ path: 'ingredients', message: 'Must be an array.' });
+    return null;
+  }
+  if (value.length === 0 || value.length > RECIPE_LIMITS.ingredientCount) {
+    issues.push({ path: 'ingredients', message: `Must contain 1 to ${RECIPE_LIMITS.ingredientCount} items.` });
+    return null;
+  }
+  return value.map((item, index) => ingredientLine(item, `ingredients[${index}]`, issues));
+}
+
 /**
  * Body of POST /api/recipes:
  *
@@ -85,13 +98,29 @@ export function createRecipeBody(body) {
     else if (body.text.length > RECIPE_LIMITS.textLength) {
       issues.push({ path: 'text', message: `Must be at most ${RECIPE_LIMITS.textLength} characters.` });
     } else text = body.text;
-  } else if (!Array.isArray(body.ingredients)) {
-    issues.push({ path: 'ingredients', message: 'Must be an array.' });
-  } else if (body.ingredients.length === 0 || body.ingredients.length > RECIPE_LIMITS.ingredientCount) {
-    issues.push({ path: 'ingredients', message: `Must contain 1 to ${RECIPE_LIMITS.ingredientCount} items.` });
   } else {
-    ingredients = body.ingredients.map((item, index) => ingredientLine(item, `ingredients[${index}]`, issues));
+    ingredients = ingredientLines(body.ingredients, issues);
   }
 
   return { value: { title, text, ingredients }, issues };
+}
+
+/**
+ * Body of PUT /api/recipes/:id:
+ *
+ *   { "title"?: string, "ingredients": [ {...}, ... ] }
+ *
+ * `ingredients` replaces the recipe's lines entirely. Without `title` the
+ * existing title is kept.
+ */
+export function updateRecipeBody(body) {
+  const issues = [];
+  if (!isPlainObject(body)) {
+    return { value: null, issues: [{ path: '', message: 'Must be a JSON object.' }] };
+  }
+
+  const title = optionalString(body, 'title', { max: RECIPE_LIMITS.titleLength }, issues);
+  const ingredients = ingredientLines(body.ingredients, issues);
+
+  return { value: { title, ingredients }, issues };
 }

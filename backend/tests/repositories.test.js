@@ -204,6 +204,34 @@ describe('recipe repository', () => {
     assert.deepEqual(titles, ['Second', 'First']);
   });
 
+  test('update replaces the given fields, keeps the rest, and stamps updatedAt', async () => {
+    const recipes = createMockRecipeRepository();
+    const created = await recipes.create({ title: 'Alfredo', text: 'original', ingredients: [{ name: 'garlic' }] });
+
+    const updated = await recipes.update(created.id, { ingredients: [{ name: 'butter' }, { name: 'cream' }] });
+
+    assert.equal(updated.id, created.id);
+    assert.equal(updated.createdAt, created.createdAt);
+    assert.equal(updated.title, 'Alfredo');
+    assert.equal(updated.text, 'original');
+    assert.deepEqual(updated.ingredients.map((line) => line.name), ['butter', 'cream']);
+    assert.ok(!Number.isNaN(Date.parse(updated.updatedAt)));
+    assert.deepEqual(await recipes.findById(created.id), updated);
+  });
+
+  test('update cannot change the id or creation time, and returns null for an unknown id', async () => {
+    const recipes = createMockRecipeRepository();
+    const created = await recipes.create({ title: 'Alfredo' });
+
+    const updated = await recipes.update(created.id, { id: 'hijacked', createdAt: '1999-01-01T00:00:00.000Z', title: 'New' });
+
+    assert.equal(updated.id, created.id);
+    assert.equal(updated.createdAt, created.createdAt);
+    assert.equal(updated.title, 'New');
+    assert.equal(await recipes.findById('hijacked'), null);
+    assert.equal(await recipes.update('no-such-id', { title: 'x' }), null);
+  });
+
   test('later changes to the input object do not affect the stored recipe', async () => {
     const recipes = createMockRecipeRepository();
     const input = { title: 'Alfredo', ingredients: [{ name: 'garlic' }] };

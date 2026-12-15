@@ -84,6 +84,17 @@ export function createRecipeService({ repositories, productMatchingService }) {
     });
   }
 
+  /** A structured line may name its ingredient outright (the user picked one); the id must exist. */
+  function assertKnownIngredientIds(lines, catalog) {
+    const known = new Set(catalog.map((ingredient) => ingredient.id));
+    const issues = lines.flatMap((line, index) =>
+      line.ingredientId && !known.has(line.ingredientId)
+        ? [{ path: `body.ingredients[${index}].ingredientId`, message: 'No ingredient with this id.' }]
+        : [],
+    );
+    if (issues.length > 0) throw validationError(issues);
+  }
+
   async function findRecipe(id) {
     const recipe = await repositories.recipes.findById(id);
     if (!recipe) throw notFound(`No recipe with id "${id}".`);
@@ -110,6 +121,7 @@ export function createRecipeService({ repositories, productMatchingService }) {
       id: recipe.id,
       title: recipe.title,
       createdAt: recipe.createdAt,
+      updatedAt: recipe.updatedAt ?? null,
       source: recipe.source,
       text: recipe.text,
       ingredients,
@@ -150,14 +162,7 @@ export function createRecipeService({ repositories, productMatchingService }) {
           });
         }
       } else {
-        // A line may name its ingredient outright (the user picked one).
-        const known = new Set(catalog.map((ingredient) => ingredient.id));
-        const issues = ingredients.flatMap((line, index) =>
-          line.ingredientId && !known.has(line.ingredientId)
-            ? [{ path: `body.ingredients[${index}].ingredientId`, message: 'No ingredient with this id.' }]
-            : [],
-        );
-        if (issues.length > 0) throw validationError(issues);
+        assertKnownIngredientIds(ingredients, catalog);
         lines = ingredients;
       }
 
@@ -173,6 +178,39 @@ export function createRecipeService({ repositories, productMatchingService }) {
 
     async getRecipe(id) {
       return describe(await findRecipe(id));
+    },
+
+    /** Every stored recipe, newest first, without its ingredient lines. */
+    async listRecipes() {
+      const recipes = await repositories.recipes.findAll();
+      return recipes.map((recipe) => ({
+        id: recipe.id,
+        title: recipe.title,
+        createdAt: recipe.createdAt,
+        updatedAt: recipe.updatedAt ?? null,
+        ingredientCount: recipe.ingredients.length,
+      }));
+    },
+
+    /**
+     * Replaces a recipe's ingredient lines (and, if given, its title) with
+     * the user's edited version. Every line is resolved afresh, so renaming
+     * a line re-matches it. The original text and skipped lines are kept as
+     * a record of where the recipe came from.
+     *
+     * @param {string} id
+     * @param {{ title: string | null, ingredients: object[] }} changes
+     */
+    async updateRecipe(id, { title, ingredients }) {
+      const existing = await findRecipe(id);
+      const catalog = await repositories.ingredients.findAll();
+      assertKnownIngredientIds(ingredients, catalog);
+
+      const updated = await repositories.recipes.update(id, {
+        title: title ?? existing.title,
+        ingredients: resolveLines(ingredients, createIngredientResolver(catalog)),
+      });
+      return describe(updated);
     },
 
     /**

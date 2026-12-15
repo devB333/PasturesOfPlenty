@@ -32,6 +32,13 @@ describe('HTTP API', () => {
       assert.equal(data.dataSource, 'mock');
     });
 
+    test('with mock data, says where the mock stores are', async () => {
+      const res = await fetch(`${server.baseUrl}/api/health`);
+      const { data } = await res.json();
+
+      assert.deepEqual(data.demoLocation, { latitude: 39.9612, longitude: -82.9988, label: 'Demo area (mock stores)' });
+    });
+
     test('includes a valid timestamp and a non-negative uptime', async () => {
       const res = await fetch(`${server.baseUrl}/api/health`);
       const { data } = await res.json();

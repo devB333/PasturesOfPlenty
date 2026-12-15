@@ -14,6 +14,9 @@ export function createHealthService({ config, repositories }) {
         environment: config.nodeEnv,
         // 'mock' until the MySQL repositories replace the in-memory ones.
         dataSource: repositories.kind,
+        // Present only with mock data: where the mock stores are, so the app
+        // can search there instead of at the user's real location.
+        demoLocation: repositories.demoLocation ?? null,
         uptimeSeconds: Math.round((Date.now() - startedAt) / 1000),
         timestamp: new Date().toISOString(),
       };
