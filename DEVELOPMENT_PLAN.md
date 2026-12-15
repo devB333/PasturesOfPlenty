@@ -1,0 +1,454 @@
+# Development Plan
+
+Recipe-based grocery store application: enter a recipe, get a ranked list of nearby
+stores that carry what it needs, based on ingredient availability, total cost, and distance.
+
+**Current status:** Phases 1-4 complete and verified. The backend is feature-complete on mock data.
+Phases 5-6 not started.
+
+---
+
+## 1. Ground rules
+
+These apply to every phase.
+
+- **JavaScript with ES modules** everywhere. No TypeScript.
+- **Few dependencies.** Prefer the platform (native `fetch`, `node:test`, `node --env-file`)
+  over a package. Every added dependency is listed and justified in `docs/decisions.md`.
+- **Mock data is always labeled.** Mock files carry a banner comment, mock records carry
+  `source: 'mock'`, mock stores and brands have obviously invented names, and
+  `GET /api/health` reports `dataSource: "mock"`, which the app displays.
+- **No secrets in code.** Configuration comes from environment variables; `.env` files are
+  git-ignored and `.env.example` documents each variable.
+- **One phase at a time.** Each phase ends with tests passing and a short summary before the
+  next begins.
+
+### Database: off limits until the schema is provided
+
+The MySQL database is designed, implemented, and hosted by the project owner.
+Until the schema and connection details are handed over, this codebase must not contain:
+
+- a database schema, table definitions, relationships, SQL scripts, or migrations;
+- MySQL server or Docker configuration;
+- a database connection, driver, or ORM;
+- SQL queries of any kind.
+
+Persistence is simulated by in-memory **mock repositories** behind a small interface
+(`backend/src/repositories/index.js`). Integrating MySQL later means writing new
+implementations of that interface; services, controllers, and routes do not change.
+
+The shapes in `backend/mocks/` are the application's working data model, **not a schema
+proposal**. The real schema may differ freely; the MySQL repositories will map rows to
+these shapes.
+
+---
+
+## 2. Architecture
+
+Three components with one-way dependencies:
+
+```text
+┌──────────────────┐   HTTP/JSON   ┌───────────────────────────────────────────┐
+│  Mobile app      │ ────────────▶ │  Express REST API  (backend/src)          │
+│  React Native    │               │                                           │
+│  + Expo          │               │  routes → controllers → services          │
+│  (mobile/)       │               │                           │               │
+└──────────────────┘               │                           ▼               │
+                                   │                    repositories           │
+                                   │               (interface; mock for now)   │
+                                   └───────────────────────────┬───────────────┘
+                                                               │ later: MySQL
+┌──────────────────────────────────────────┐                   │
+│  Inventory ingestion  (backend/ingestion)│                   ▼
+│  scheduler → sync → provider adapters    │ ─ writes ─▶  [ data store ]
+│              → normalize                 │   (mock repository for now)
+└──────────────────────────────────────────┘
+        ▲
+        │ fetch (authorized APIs, open datasets, permitted scraping)
+   external providers
+```
+
+- The **mobile app** only knows the REST API. All HTTP goes through `mobile/services/api.js`.
+- The **REST API** answers user requests from already-stored data. It never calls external
+  providers while handling a request.
+- The **ingestion service** runs on its own schedule, independent of user requests, and is a
+  separate process entry point. It shares the backend's `package.json` and repository
+  interface but none of its HTTP code.
+
+### Backend layers
+
+| Layer        | Responsibility                                                  | May depend on           |
+| ------------ | --------------------------------------------------------------- | ----------------------- |
+| Routes       | Map URL + method to a controller function                       | Controllers, middleware |
+| Controllers  | Read the request, call a service, shape the HTTP response       | Services, utils         |
+| Services     | Business logic: parsing, matching, geo search, ranking          | Repositories, utils     |
+| Repositories | Fetch and store data. The only layer aware of persistence       | Mock data / (later) DB  |
+| Middleware   | Cross-cutting HTTP concerns: CORS, logging, validation, errors  | Utils                   |
+| Utils        | Pure helpers with no I/O                                        | Nothing                 |
+
+Wiring happens in one place, `backend/src/app.js`: repositories are created, passed to
+services, and services are passed to controllers. There is no dependency-injection
+framework, just function arguments.
+
+### Response format
+
+Every API response is one of:
+
+```json
+{ "success": true,  "data": { } }
+{ "success": false, "error": { "code": "NOT_FOUND", "message": "...", "details": { } } }
+```
+
+`code` is a stable machine-readable identifier; `details` is optional.
+
+### Request flow for the core feature (the backend side is built; the app side is Phase 5)
+
+1. App sends recipe text → `POST /api/recipes` → recipe parser → structured ingredients, each
+   resolved to a catalog ingredient and its candidate products, stored.
+2. User reviews and edits the ingredients in the app, then sends them back in structured form.
+3. App sends location, radius, and sort mode → `POST /api/recipes/:id/match`.
+4. Geo service finds stores in range → matching service maps each ingredient to candidate
+   products and package counts → ranking service scores each store's basket.
+5. App shows ranked stores; tapping one shows the per-product breakdown.
+
+---
+
+## 3. Directory structure
+
+```text
+.                              (repository root; the spec calls it grocery-app/)
+├── mobile/
+│   ├── app/                   Expo Router screens (_layout.js, index.js, ...)
+│   ├── components/            Reusable UI components
+│   ├── services/              api.js - the only code that calls the backend
+│   ├── hooks/                 React hooks
+│   ├── utils/                 config.js and pure helpers
+│   ├── assets/
+│   └── .env.example
+├── backend/
+│   ├── src/
+│   │   ├── routes/
+│   │   ├── controllers/
+│   │   ├── services/
+│   │   ├── repositories/
+│   │   │   ├── index.js       The repository interface + createRepositories()
+│   │   │   └── mock/          In-memory implementations
+│   │   ├── middleware/
+│   │   ├── validators/        Request validators used by middleware/validate.js
+│   │   ├── utils/
+│   │   ├── app.js             Builds the Express app (no listening)
+│   │   ├── config.js          Environment variable parsing/validation
+│   │   └── server.js          Entry point: starts listening
+│   ├── ingestion/
+│   │   ├── providers/         One adapter per data source, plus the provider interface
+│   │   ├── cli.js             Entry point: npm run ingest / ingest:schedule
+│   │   ├── config.js          Ingestion environment settings
+│   │   ├── http.js            Rate-limited HTTP client with retries and backoff
+│   │   ├── logger.js
+│   │   ├── normalize.js       Barcode, unit, record normalization; duplicate detection
+│   │   ├── scheduler.js       Periodic refresh (node-cron)
+│   │   └── sync.js            One ingestion run: extract, transform, load
+│   ├── mocks/                 Mock data, clearly labeled
+│   ├── tests/
+│   ├── package.json
+│   └── .env.example
+├── docs/
+│   ├── data-providers.md      Phase 2 investigation: sources, limits, licences
+│   └── decisions.md           Architectural decision log
+├── .gitignore
+├── DEVELOPMENT_PLAN.md
+└── README.md
+```
+
+### Changes from the proposed structure
+
+| Change | Why |
+| ------ | --- |
+| The repository root is this folder itself; there is no `grocery-app/` wrapper | The working folder was empty and is the git repository. A wrapper would only add a nesting level. Easy to change if a wrapper is preferred. |
+| Added `backend/src/app.js` next to `server.js` | Separating "build the app" from "listen on a port" lets tests start the real app on a throwaway port. |
+| Added `backend/src/config.js` | One place that reads and validates `process.env`, so a bad value fails at startup. |
+| Added `backend/src/repositories/mock/` | Keeps the mock implementations visibly separate from the interface; a future `mysql/` folder sits beside it. |
+| `backend/ingestion/` has `cli.js`, `config.js`, `http.js`, `logger.js` beyond the proposed files | `sync.js` and `scheduler.js` stay free of command-line and environment handling, so they can be tested directly; the HTTP client and logger are shared by every provider. |
+| Added `backend/src/validators/` | Keeps the rules for each request (what a valid recipe body is) apart from the generic middleware that applies them. |
+| `mobile/` uses Expo Router | The proposed `mobile/app/` folder is Expo Router's convention (file = screen). |
+
+---
+
+## 4. API endpoints
+
+| Endpoint                         | Phase | Status |
+| -------------------------------- | ----- | ------ |
+| `GET /api/health`                | 1     | Done   |
+| `GET /api/products`              | 3     | Done   |
+| `GET /api/products/:id`          | 3     | Done   |
+| `GET /api/ingredients`           | 3     | Done   |
+| `POST /api/recipes`              | 3     | Done   |
+| `GET /api/recipes/:id`           | 3     | Done   |
+| `GET /api/stores`                | 4     | Done   |
+| `GET /api/stores/nearby`         | 4     | Done   |
+| `GET /api/stores/:id/inventory`  | 4     | Done   |
+| `POST /api/recipes/:id/match`    | 4     | Done   |
+
+Likely addition, to be confirmed when Phase 5 is planned: `GET /api/recipes` (list), needed by
+the Home screen's "previously submitted recipes". The repository already supports it.
+
+`POST /api/recipes/:id/match` takes a location, an optional radius (miles or km), a sort mode,
+`includeOptional`, and `limit`.
+
+The list endpoints accept optional filters: `ingredientId`, `category`, and `q` for products;
+`category` and `q` for ingredients. They are not paged: the mock catalog is small, and paging
+belongs in the database query, so it is left for database integration.
+
+`POST /api/recipes` accepts either `text` or already-structured `ingredients`. Request and
+response shapes are documented in `README.md`.
+
+---
+
+## 5. Phases
+
+### Phase 1 - Project foundation ✅
+
+- [x] Inspect the existing repository (it was empty; git initialized)
+- [x] Initialize the Express backend (Express 5, ES modules)
+- [x] Initialize the React Native Expo frontend (Expo SDK 58, JavaScript, Expo Router)
+- [x] Establish the directory structure
+- [x] Configure environment variables (`config.js`, `.env.example` for both apps)
+- [x] Centralized error handling and consistent JSON response envelope
+- [x] Implement `GET /api/health`
+- [x] Create the repository interface and mock repositories
+      (products, ingredients, stores, inventory, recipes) with labeled mock data
+- [x] Backend tests: health endpoint, error handling, CORS, config, repositories (37 passing)
+- [x] Verify frontend-to-backend communication (see below)
+
+**How communication was verified.** Both servers were run and the Expo web build of the app
+was loaded in headless Chromium:
+
+| Scenario | Result |
+| -------- | ------ |
+| Backend running | App issued `GET http://localhost:3000/api/health` → 200 and rendered "Backend connected", environment, and `Data source: mock` |
+| "Check again" pressed | A second request was sent and the card updated |
+| Backend stopped | App rendered "Backend unreachable" with the URL tried and a hint; no crash |
+| `EXPO_PUBLIC_API_URL` set to another address | App used the configured address |
+
+Not verified in this environment: a native Android/iOS build or a physical phone via Expo Go
+(no emulator or device available here). The request code is identical on all platforms; only
+the backend address differs. See `README.md` for the address to use in each case.
+
+### Phase 2 - External data investigation ✅
+
+Goal: find out what real data is legitimately available, then build the ingestion pipeline
+around what is actually true. Full findings: [docs/data-providers.md](docs/data-providers.md).
+
+**Investigation**
+
+- [x] Open Food Facts - reachable for single-product lookups; anonymous search is blocked;
+      weak US package-size data; ODbL share-alike. Not used.
+- [x] Open Prices - API did not respond; US coverage sparse; never indicates stock. Not used.
+- [x] Grocery retailer APIs - Kroger is the only self-service one with per-store price and
+      stock, and its terms forbid storing its data or comparing prices across retailers.
+      Walmart requires business approval. Target has no public API. Instacart returns no data.
+- [x] Public grocery datasets - USDA FoodData Central adopted (public domain, US catalog).
+      BLS and USDA ERS price data are regional averages, not per store.
+- [x] Retailer website scraping - checked twelve sites; none permits it. `cheerio` and
+      `playwright` were therefore **not** installed.
+- [x] For each: accessibility, authentication, rate limits, licence, storage permissions,
+      store-level inventory, pricing, and coverage documented
+
+**Outcome:** no source provides live per-store inventory that this project may store. The
+working setup is a real product catalog (USDA) plus clearly labeled simulated inventory.
+
+**Pipeline**
+
+- [x] Normalized record shape (documented at the top of `ingestion/normalize.js`)
+- [x] Provider adapter interface (documented in `ingestion/providers/index.js`)
+- [x] HTTP client: rate limiting, retries with exponential backoff and jitter, `Retry-After`
+      support, per-attempt timeout; never retries a refusal (401/403/404)
+- [x] Barcode (UPC/EAN/GTIN) normalization with check-digit validation
+- [x] Measurement unit normalization and package-size parsing (`src/utils/units.js`)
+- [x] Duplicate detection (newest observation per product, store, and source)
+- [x] First real provider: USDA FoodData Central (`usda-fdc`)
+- [x] Simulated inventory provider (`simulated-inventory`), labeled on every record
+- [x] `sync.js` (one run) and `scheduler.js` (node-cron, schedule per provider, no overlap)
+- [x] Logging of runs, counts, rejected records, field issues, and failures
+- [x] Records go to a mock repository in memory. Nothing is persisted.
+- [x] Tests: 128 added (165 total) covering all of the above, including provider failures
+
+**How it was verified**
+
+| Check | Result |
+| ----- | ------ |
+| Automated tests | 165 passing |
+| Real USDA data through the real adapter and pipeline | 54 captured live results: 54 valid barcodes, 54 brands, all 46 stated package sizes parsed |
+| Simulated provider, end to end via `npm run ingest` | 70 records, all flagged simulated |
+| Missing API key | USDA provider skipped with an explanatory message; run continues |
+| Rate limit reached on the live API (HTTP 429) | Adapter stopped at once and reported it; no retry storm |
+| Scheduler with the real cron library | A scheduled tick fired and the process shut down cleanly |
+| Full live USDA run with a personal key (2026-12-15) | 225 real products fetched and saved, 0 rejected, 0 failed requests; 12 invalid barcodes blanked, 1 package size ("oz" with no number) unparsed |
+
+The live run was first blocked because the shared demo key's allowance was used up by the
+investigation itself; it was completed once the project owner added a personal key.
+
+### Phase 3 - Recipe processing ✅
+
+- [x] Unit utilities extended with recipe measures (tsp, tbsp, cup, pinch, dash) and a
+      "portion" dimension for units whose size depends on the ingredient (clove, bulb, stick,
+      sprig, stalk, slice, bunch, can, jar, package)
+- [x] Recipe parser (deterministic): integers, decimals, fractions, mixed numbers, unicode
+      fractions, ranges, number words; units in common spellings; preparation notes; optional
+      items; unspecified quantities; container sizes ("1 (14.5 oz) can"); bullets, headings,
+      and a trailing instructions section in pasted text
+- [x] Parser boundary: one documented `ParsedIngredient` shape, which `POST /api/recipes`
+      also accepts directly, so OCR or AI extraction can supply it later
+- [x] Ingredient name normalization (case, accents, hyphens, plurals) and alias resolution
+- [x] Ingredient-to-product matching through the product-to-ingredient link only; keyword-only
+      matches are rejected and offered as suggestions instead
+- [x] Product-to-ingredient link (`ingredientId`, one per product) added to the mock products
+- [x] Package quantity calculation, including across units (cups → grams, cloves → bulbs)
+      using per-ingredient conversion data, with estimates flagged where it cannot be done.
+      Counts always round up so the shopper is never left short
+- [x] Request validation middleware
+- [x] Endpoints: products, ingredients, `POST /api/recipes`, `GET /api/recipes/:id`
+- [x] Tests: 169 added (334 total)
+
+Design decisions 20-30 in [docs/decisions.md](docs/decisions.md) explain the choices above.
+
+**How it was verified**
+
+| Check | Result |
+| ----- | ------ |
+| Automated tests | 334 passing |
+| Tests detect real faults | Breaking the link filter failed 20 tests; breaking package rounding failed 9 |
+| Full recipe through the real server (`npm start`, then `curl`) | Title, ingredients, matches, products, and package counts returned as expected |
+| garlic vs. garlic powder, whole milk vs. 2% milk | Each resolves to its own ingredient and is offered only its own products |
+| "milk" with no qualifier | Left unmatched, with whole milk and reduced-fat milk suggested |
+| "Salt and freshly ground black pepper, to taste" | Split into salt and black pepper, each one estimated package |
+| Ingestion after the unit changes | Simulated run: 85 records, no field issues (the garlic bulb's unit is now recognized) |
+
+**Known limits of the parser** (left to the user's edits in Phase 5, or to a later extractor):
+
+- one ingredient per line; "2 eggs, 1 cup flour" on one line is read as one ingredient;
+- alternatives ("butter or margarine") stay in the name and will not resolve;
+- "juice of 1 lemon" and "1 1/2-inch piece ginger" are not understood;
+- a heading without a colon ("Sauce") is read as an ingredient with no quantity.
+
+### Phase 4 - Store search and optimization ✅
+
+- [x] Haversine distance utility
+- [x] Geo search service: radius filter, sorted by distance, behind one function
+      (`geoSearchService.findStoresNear`) so the filter can later be delegated to MySQL
+- [x] Per-store basket: best product per ingredient, package counts, cost; lines for the same
+      ingredient combined into one purchase
+- [x] Coverage calculation; complete and partial baskets kept distinct in the response, with
+      the reason each missing ingredient is missing
+- [x] Inventory freshness classification (fresh / aging / stale / unknown), thresholds
+      configurable
+- [x] Ranking with four modes: cheapest, closest, coverage, balanced
+- [x] Complete baskets rank ahead of partial ones; partial results returned when no store
+      covers everything
+- [x] Ranking takes a plain list of candidate baskets, reusable by a future multi-store
+      optimizer
+- [x] Endpoints: stores, `stores/nearby`, `stores/:id/inventory`, `recipes/:id/match`
+- [x] Tests: 154 added (488 total), including stale, undated, and missing inventory
+
+Design decisions 31-41 in [docs/decisions.md](docs/decisions.md) explain the choices above.
+
+**How it was verified**
+
+| Check | Result |
+| ----- | ------ |
+| Automated tests | 488 passing |
+| Tests detect real faults | Removing "complete first" failed 4 tests; ignoring availability failed 2; doubling the search radius failed 5 |
+| Recipe matched through the real server (`node src/server.js`, then `curl`) | Ranked stores with baskets, totals, coverage, and freshness returned as expected |
+| Basket totals | Checked by hand against the mock prices for all five stores |
+| Distances | Haversine checked against known city-to-city distances and the mock store offsets |
+| Out-of-stock garlic bulbs at one store | Jarred garlic bought instead; garlic powder never offered |
+| Stale store | Returned and labeled; first under `cheapest`, second under `balanced` |
+| No store in range, or none with everything | Empty result, or partial baskets, with status 200 |
+
+**Left open on purpose**
+
+- Distances are straight-line. Driving distance or time would need a routing service.
+- The balanced weights (40/30/20/10) are a judgment call, untested against real shoppers.
+- List endpoints are not paged, and the store inventory listing looks up each product
+  separately; both are for the database to do properly.
+
+### Phase 5 - Mobile interface
+
+- [ ] Navigation between screens
+- [ ] Home: enter/paste a recipe, list previous recipes (image/document upload is future work)
+- [ ] Recipe: show parsed ingredients; add, remove, edit; confirm
+- [ ] Search configuration: location permission (`expo-location`), manual location entry,
+      radius, sort mode
+- [ ] Results: ranked stores with distance, coverage count and percentage, estimated total,
+      missing ingredients, freshness; complete vs. partial clearly marked
+- [ ] Store details: products, brands, prices, package sizes, packages required, availability,
+      total
+- [ ] Loading, empty, and error states on every screen
+
+### Phase 6 - Testing
+
+Tests are written alongside each phase; this phase closes gaps and adds end-to-end coverage.
+
+- [ ] Recipe parsing edge cases
+- [ ] Measurement conversions
+- [ ] Product matching, including non-substitutes
+- [ ] Package quantity calculations
+- [ ] Geographic filtering
+- [ ] Store ranking in every mode
+- [ ] Stale and missing inventory
+- [ ] External provider failures (timeouts, rate limits, malformed data)
+- [ ] API-level test of the full recipe → match flow
+
+### Future phase - Database integration (blocked until the schema is provided)
+
+- [ ] Receive the schema and connection details from the project owner
+- [ ] Implement MySQL repositories against the existing interface
+- [ ] Move the approximate conversion figures (density, piece weight) out of the mock
+      ingredients into a reference table in the application code, since the schema will not
+      store them (question 8)
+- [ ] Select the implementation through configuration
+- [ ] Point ingestion output at the real repositories
+- [ ] Consider delegating radius filtering to MySQL
+
+### Future ideas (out of scope for now)
+
+Recipe upload with OCR, AI-assisted extraction, multi-store optimization, route optimization,
+minimizing leftover ingredients.
+
+---
+
+## 6. Questions for the project owner
+
+None of the open items block Phase 5.
+
+1. **Region and currency.** *Answered (2026-12-14): United States, USD.* Phase 2 investigates
+   US retailer APIs and US coverage of the open datasets.
+2. **Ingredient-to-product link.** *Answered (2026-12-14): the schema will link each product
+   to the ingredient it satisfies.* Phase 3 matching will therefore use that link as its
+   primary signal (names and aliases only resolve recipe text to an ingredient). Built in
+   Phase 3; the mock products carry the link as `ingredientId`.
+   *Answered (2026-12-15): the link is one-to-one from the product's side - each product
+   links to exactly one ingredient* (an ingredient can still have many products).
+   *Still to confirm:* whether products and ingredients remain separate records.
+3. **Identifier types.** The code treats ids as opaque strings. Numeric database ids are
+   fine; the repositories convert at the boundary.
+4. **How the app will be run during development.** *Answered (2026-12-14): the web build
+   (`npx expo start`, then `w`) for now.* No extra network setup is needed: the backend's
+   default CORS setting already allows it. Expo Go on a phone can be revisited at Phase 5,
+   when location and real-device behavior start to matter (see `README.md`).
+5. **USDA API key.** *Answered (2026-12-15): a personal key is in `backend/.env` as
+   `FDC_API_KEY`* (git-ignored). The real catalog provider now runs; a full live run succeeded.
+6. **Simulated inventory.** *Open, for confirmation.* Phase 2 found no source of real
+   per-store inventory that may be stored (see `docs/data-providers.md`). The plan is to
+   continue with a real catalog and simulated, labeled inventory. The alternatives, each
+   with a catch, are listed at the end of that document.
+7. **Licensing and the schema.** *For information.* USDA data is public domain. If Open Food
+   Facts or Open Prices data is ever added, its licence (ODbL) is share-alike; keeping it in
+   separate tables avoids entangling the rest of the database.
+8. **Per-ingredient conversion data.** *Answered (2026-12-15): exact amounts are not needed;
+   what matters is that the shopper gets at least what the recipe needs.* The schema
+   therefore does not need densities or piece weights. Comparing "2 cups flour" or "3 cloves
+   garlic" with a package sold by weight uses approximate figures kept by the application
+   (today `conversions` in `backend/mocks/ingredients.js`; a reference table in the code once
+   the database supplies the ingredients). Package counts always round up, and uncertain
+   figures lean toward buying more.

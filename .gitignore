@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+
+# Environment files (secrets and machine-specific settings). Keep the examples.
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+
+# Test coverage
+coverage/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Expo-specific ignores live in mobile/.gitignore

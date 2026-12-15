@@ -1,0 +1,419 @@
+# Architectural decisions
+
+A running log of significant decisions and the reasoning behind them. Newest at the bottom.
+
+## Phase 1
+
+### 1. Repositories are the only persistence boundary
+
+Services receive a `repositories` object and call a small set of async methods documented in
+`backend/src/repositories/index.js`. They never import a concrete implementation.
+
+- All methods are async, although the in-memory versions could be synchronous, so that
+  replacing them with database calls changes no caller.
+- "Not found" is `null` or `[]`, never an exception. Turning that into a 404 is a service
+  decision, not a storage one.
+- Results are deep-copied, so code cannot accidentally depend on mutating shared in-memory
+  objects - something a real database would never allow.
+- Methods are added when a phase needs them, not in anticipation.
+
+The mock data shapes are the application's working model, not a schema proposal. The MySQL
+repositories will map whatever the real schema is onto these shapes.
+
+### 2. Manual dependency wiring in `app.js`
+
+`createApp({ config, repositories })` constructs services and controllers by passing
+arguments. No container or framework: the whole object graph is readable in one file, and
+tests can pass in their own configuration or repositories.
+
+`app.js` (build the app) is separate from `server.js` (listen on a port) so tests can run
+the real application on an OS-assigned port.
+
+### 3. No `dotenv`; Node loads `.env` itself
+
+`npm start` runs `node --env-file-if-exists=.env`, built into Node 22.9+. One less
+dependency. `config.js` validates values and throws at startup on bad input.
+
+### 4. Hand-written CORS middleware
+
+The API needs an origin allow-list and preflight handling: about 20 lines. That did not
+justify the `cors` package. CORS only matters for the Expo **web** build; native apps are
+not subject to it. The default allows `http://localhost:8081` (Expo's dev server) rather
+than `*`, so widening access is a deliberate choice.
+
+### 5. Mock inventory timestamps are relative
+
+`observedAt` values are computed as "N hours before process start" instead of fixed dates.
+Fixed dates would all become stale over time and silently change how freshness logic
+behaves. One store is deliberately 96 hours old to exercise stale-data handling.
+
+### 6. Mock products are not linked to ingredients yet
+
+Products carry a `category` but no reference to the generic ingredient they satisfy. How
+that link works is the core design question of product matching (Phase 3) and depends on
+whether the real database will model it, so it is deferred rather than guessed.
+
+*Resolved in Phase 3: the project owner confirmed the link, and the mock products now carry
+it. See decision 20.*
+
+### 7. Expo Router, plus web support, in the mobile app
+
+- **Expo Router**: the specified `mobile/app/` directory is its convention, and it gives
+  file-based navigation without hand-written navigator setup. Only the root layout and
+  Home screen exist so far; the rest of navigation is Phase 5.
+- **`react-dom` and `react-native-web`**: these allow `npx expo start --web`. They are
+  outside the literal scope of "mobile app" and were added because they made it possible
+  to verify frontend-to-backend communication end to end in a browser without an emulator
+  or phone. They can be removed later with no effect on the native app.
+
+### 8. All mobile HTTP goes through `services/api.js`
+
+One function, `apiRequest`, applies the base URL, a timeout, and envelope unwrapping, and
+converts every failure (network, timeout, non-JSON, error envelope) into an `ApiError`.
+Screens never call `fetch` directly, so error handling is uniform.
+
+### 9. Dependencies added
+
+| Package | Where | Why |
+| ------- | ----- | --- |
+| `express` | backend | Specified framework |
+| `expo`, `react`, `react-native`, `expo-status-bar` | mobile | Expo template |
+| `expo-router`, `expo-linking`, `expo-constants`, `@expo/log-box`, `@expo/metro-runtime`, `react-native-screens`, `react-native-safe-area-context` | mobile | Expo Router and its required peer dependencies |
+| `react-dom`, `react-native-web` | mobile | Web build, used for verification (see 7) |
+
+Not yet added, deliberately: `expo-location` (Phase 5). For the Phase 2 packages, see
+decision 19.
+
+## Phase 2
+
+### 10. Real catalog, simulated inventory
+
+The investigation (`docs/data-providers.md`) found no source of live per-store inventory
+that this project may store. The one self-service retailer API that has it forbids building
+a database from its responses and comparing prices across retailers. Scraping is prohibited
+or blocked everywhere checked.
+
+So the pipeline has one real provider, for the product catalog, and one simulated provider
+for store prices and stock. The alternative of quietly treating scraped or
+restricted data as usable was never on the table.
+
+### 11. USDA FoodData Central as the first real provider, not Open Food Facts
+
+Open Food Facts was the expected first choice. Testing changed that:
+
+- its search endpoint now refuses anonymous clients;
+- its documented use is one request per real user scan, with bulk downloads for anything
+  larger, which a scheduled job is;
+- its US records frequently lacked a package size or gave the serving size instead;
+- its licence is share-alike, which would attach conditions to the project's database.
+
+USDA's data for the same products was complete, is searchable with a free key, and is in
+the public domain.
+
+### 12. Availability is never inferred
+
+A record's availability is `in_stock`, `out_of_stock`, or `unknown`, and it is `unknown`
+unless a source states otherwise. A catalog entry or a price observation is not evidence
+that an item is on a shelf. The USDA adapter therefore always emits `unknown`, no price, and
+no store. Normalization enforces the same default.
+
+### 13. Simulated data is labeled on every record
+
+Each normalized record carries `simulated: true | false` and a `source`. Simulated records
+also carry no barcode, so they cannot be mistaken for, or merged with, a real product. The
+label travels with the record into whatever store it ends up in, so simulated rows can
+always be filtered out.
+
+### 14. Bad fields are blanked; only unusable records are rejected
+
+Normalization rejects a record only if it lacks a source, an identifier, a name, or a valid
+timestamp. Any other invalid value (a barcode with a wrong check digit, an unknown unit) is
+set to null and counted in the run summary. One bad field should not cost an otherwise good
+record, but it should never pass through silently either.
+
+### 15. Barcodes are normalized to one spelling
+
+The same product arrives as a 12-, 13-, or 14-digit code depending on the source. Leading
+zeros are stripped and the code is padded to the shortest standard length that fits (8, 13,
+or 14 digits), after checking the check digit. This matches how Open Food Facts writes
+codes, so the two would join directly if it is added later.
+
+### 16. Duplicates are resolved within a source, never across sources
+
+Two observations of the same product at the same store from the same source collapse to the
+newest. Records from different sources are kept apart: whether sources agree is something
+for the reader of the data to decide, not something to erase during ingestion.
+
+### 17. The HTTP client does not retry refusals
+
+Transient failures (timeouts, 429, 5xx) are retried with exponential backoff and jitter,
+honoring `Retry-After`. A 401, 403, or 404 is an answer, not an obstacle, and is never
+retried. The USDA adapter goes further and abandons its run on a rejected key or an
+exhausted rate limit rather than sending requests it knows will be refused.
+
+API keys are sent in a header, not the URL, so they cannot leak into logs or error messages.
+
+### 18. Ingestion structure
+
+- `cli.js` is the only file that reads the environment and the command line; `sync.js` and
+  `scheduler.js` take everything as arguments, which is what makes them testable without a
+  network or a clock.
+- Providers return raw records and do no validation, so every provider gets identical
+  normalization and duplicate handling from the pipeline.
+- Unit handling lives in `src/utils/units.js`, not in `ingestion/`, because recipe parsing
+  (Phase 3) needs the same definitions. There is one unit table for the whole backend.
+- The mock repository for ingested records holds them in memory only.
+
+### 19. Dependencies added in Phase 2
+
+| Package | Where | Why |
+| ------- | ----- | --- |
+| `node-cron` | backend | Specified for scheduled refreshes |
+
+Deliberately not added: `cheerio` and `playwright`. They are for scraping, and no site
+permits it.
+
+## Phase 3
+
+### 20. Matching is two steps, and the second one is only the link
+
+```text
+recipe text --(names and aliases)--> ingredient --(product.ingredientId)--> products
+```
+
+A product is offered for a recipe line only because it is linked to the ingredient the line
+resolved to. Product names are never compared with recipe text. This is what makes "garlic"
+exclude "Garlic Powder": the powder links to a different ingredient. No list of banned
+keyword combinations exists or is needed.
+
+Each product links to exactly one ingredient, as confirmed by the project owner. Which
+products count as the same ingredient is therefore a data decision: in the mock data jarred
+minced garlic is linked to garlic, and moving it would need no code change.
+
+### 21. Recipe names resolve as whole names only
+
+A recipe name resolves when, after normalization (case, accents, hyphens, plurals), it equals
+an ingredient's name or one of its aliases. Sharing a word is not enough: "milk" does not
+resolve to "whole milk", because the recipe did not say which milk.
+
+A line that does not resolve is returned as `unmatched` together with look-alike ingredients
+as `suggestions`. Those are for a person to pick from (Phase 5) and are never applied by the
+server. A name claimed by two ingredients is `ambiguous` and resolves to neither.
+
+Two narrow fallbacks exist, both of which ask the catalog rather than assume:
+
+- **Descriptive words in front of the name** ("large eggs", "chopped onion") are removed one
+  at a time, but only after the full name failed to resolve. A catalog that lists "crushed
+  tomatoes" as its own ingredient therefore keeps it separate from "tomato". "Ground" and
+  "dried" are never removed, because they change what the product is.
+- **"Salt and pepper to taste"** is split into two lines only when the line has no quantity
+  and every part resolves by itself. "Macaroni and cheese" stays one unmatched line.
+
+### 22. The parser does not decide what an ingredient is
+
+The parser separates amount, unit, name, and preparation using grammar alone: text after a
+comma, a participle after the name ("2 eggs beaten"), an adverb before one ("finely chopped
+parsley"). A bare participle before the name ("chopped onion", "crushed tomatoes") is left in
+the name, because only the catalog can tell a preparation from a product. See decision 21.
+
+It is deterministic: no model, no network, the same output for the same input.
+
+### 23. One shape between extraction and everything else
+
+Everything after parsing consumes only the `ParsedIngredient` shape documented at the top of
+`services/recipeParser.js`. `POST /api/recipes` accepts that shape directly as `ingredients`,
+as an alternative to `text`. That is the boundary the plan asked for: an OCR pipeline or an
+AI-assisted extractor produces the same objects and enters through the same door, with the
+same validation, and nothing downstream changes.
+
+It also serves the app sooner than that: after the user edits a parsed line or picks an
+ingredient for an unmatched one, the app sends the lines back in this form. No separate
+"update recipe" endpoint was added; none is in the plan, and the mock recipe store would not
+make one meaningful yet.
+
+### 24. Four unit dimensions; portion units need the ingredient
+
+Mass and volume units convert among themselves. `each` is a count. Units such as clove, bulb,
+stick, and can form a fourth dimension, "portion", whose members convert only to themselves:
+how many cloves are in a bulb depends on what they are cloves of.
+
+Crossing dimensions (cups of flour to grams, cloves to a bulb, "2 chicken breasts" to grams)
+uses per-ingredient data, `conversions: { gramsPerMl, gramsPerUnit }`, with grams as the
+common ground. The mock ingredients carry approximate kitchen values. The project owner has
+confirmed that exact figures are not needed and the database will not be asked to hold them
+(plan, question 8), so at database integration these approximate values move into a reference
+table in the application code. An ingredient with no figure still works, as an estimate
+(decision 25).
+
+### 25. A product is never dropped for arithmetic reasons
+
+When the packages needed cannot be calculated - the recipe gave no quantity, the package size
+is unknown, or the units cannot be related - the product is still returned, with
+`purchase.packages: 1`, `estimated: true`, and the reason in `basis`. Excluding it would make
+an ingredient look unavailable when only the arithmetic was missing; presenting a guess as a
+calculation would be worse. The flag lets Phase 4 and the app treat such costs as estimates.
+
+### 26. Never short: package counts always cover the recipe
+
+The project owner's rule (2026-12-15): amounts do not need to be exact, but the shopper must
+end up with at least what the recipe needs. Package counts therefore always round up.
+
+The single allowance is for how labels are printed. A quart carton holds four cups
+(946.35 ml) and is labeled "946 ml"; a gallon is labeled "3.78 l". That is the same amount
+with fewer digits, so a difference of up to 0.5% of a package is treated as label rounding
+and does not cost a second carton. Anything larger is a real shortfall: a 450 g pack does not
+cover a recipe's pound, and two are counted. (The first version of this rule allowed 2%,
+which would have let that case through; it was tightened to match the owner's rule.)
+
+The same rule settles where conversion figures come from (decision 24): the database does
+not need to store exact densities or piece weights. Approximate figures kept by the
+application are enough, provided that where a figure is uncertain it leans toward buying
+more rather than less.
+
+### 27. Ranges shop for the upper end
+
+"2-3 cloves" is stored with both ends and package counts use the higher one, so the shopper
+is not left short.
+
+### 28. Candidate products are computed on read, not stored
+
+A stored recipe holds its parsed lines and, per line, the id of the ingredient it resolved to.
+Products and package counts are looked up each time the recipe is read, so they follow the
+catalog as it changes. If a stored ingredient has left the catalog, the line's name is
+resolved again.
+
+### 29. Hand-written validation
+
+`middleware/validate.js` runs plain validator functions from `src/validators/` and puts the
+cleaned result on `req.validated`; controllers read only from there. All problems are
+reported at once, each with the path of the field concerned. The inputs are few and simple,
+so a schema library was not justified.
+
+Search filters (`q`) match word beginnings in normalized form rather than raw substrings.
+The substring version found "parmigiano r**egg**iano" for "egg"; a test caught it.
+
+### 30. Mock data added, and one ingestion change
+
+- Every mock product gained `ingredientId`; every mock ingredient gained `conversions`.
+- New ingredients: garlic powder and reduced-fat milk (so the two keyword-trap products have
+  something to link to), plus salt, black pepper, and egg, with one product each, to exercise
+  unspecified quantities and counts. No mock store stocks the three new products yet; that is
+  a Phase 4 decision.
+- Free-text package sizes from providers ignore container words ("1 can (15 oz)" is 15 oz),
+  which became necessary once "can" and "stick" were known units.
+
+No dependencies were added in Phase 3.
+
+## Phase 4
+
+### 31. Complete baskets always rank first
+
+In every mode, a store that can supply every required ingredient ranks ahead of one that
+cannot. The point of the application is one trip for one recipe; a cheaper basket that is
+missing the cream is a different, worse answer, not a better price.
+
+Partial baskets are still returned, below the complete ones, and they are all there is when
+no store in range has everything. Among partial baskets, "cheapest" compares coverage before
+cost, because a partial total is low for the wrong reason.
+
+A store with none of the ingredients is left out of the results and only counted in the
+summary.
+
+### 32. Unidentified recipe lines are outside the baskets, and reported
+
+A line the catalog could not identify ("1 cup milk", decision 21) cannot be looked for in any
+store. Counting it as missing would make every store partial by the same amount and say
+nothing about the stores. So such lines are excluded from coverage and listed in
+`recipe.unmatched`, with their suggestions, for the app to put in front of the user.
+
+"Complete" therefore means: complete for everything the catalog recognizes. The app must show
+the unmatched list next to the results, or that word would mislead. A recipe with no
+recognized required ingredient at all is refused with 422.
+
+### 33. Optional ingredients never count for or against a store
+
+They are left out of coverage and out of the total, and listed separately with their own
+subtotal. Otherwise a store would look more expensive for stocking the garnish, or
+incomplete for lacking it. `includeOptional: true` makes them ordinary required ingredients
+for shoppers who want everything.
+
+### 34. One purchase per ingredient
+
+Lines for the same ingredient are combined before packages are counted: "2 tbsp butter" and
+"1 stick butter" need one package between them, not one each. Their amounts are converted to
+the package's unit and added, then rounded up once.
+
+### 35. Choosing the product within a store
+
+For each ingredient, a store's candidates are the linked products it lists as available, at a
+usable price, with enough stock when a count is reported. An unreported count is not zero.
+Among those, a calculated package count beats an estimated one; then the lowest cost for the
+whole line wins, which is not always the cheapest package (one large carton can beat two
+small ones).
+
+If the first choice is out of stock, another product linked to the same ingredient is used:
+jarred garlic where the bulbs are gone. Why an ingredient is missing is reported as
+`not_carried`, `out_of_stock`, or `insufficient_stock`.
+
+### 36. Stale data is used, labeled, and only mildly penalized
+
+Every price carries the age of its observation: fresh (up to 24 h), aging (up to 72 h), stale
+(older), or unknown (no usable timestamp). The thresholds are configuration.
+
+Old observations still count. That a store sold pasta four days ago is strong evidence that
+it sells pasta today, and dropping the store would be a worse error than showing a price that
+may have moved. Instead:
+
+- each item and each basket is labeled, so the app can warn;
+- balanced mode trusts older prices less (10% of the score);
+- every mode uses freshness to break ties.
+
+"Cheapest" does not re-order on freshness: asked for the lowest total, it returns the lowest
+total, with the label carrying the warning. In the mock data this is visible: the stale store
+is first under `cheapest` and second under `balanced`.
+
+A timestamp in the future is "unknown", not "fresh", beyond a five-minute allowance for
+clock differences.
+
+### 37. The balanced score
+
+`score = 40% coverage + 30% cost + 20% distance + 10% freshness`, each part between 0 and 1,
+returned with the result so the ranking can be explained rather than taken on trust.
+
+- **Cost** compares like with like: the cheapest price found among the candidates for each
+  ingredient the store covers, added up, divided by the store's total. A store is therefore
+  not rewarded for lacking the expensive ingredients.
+- **Distance** is 1 at the shopper's location and 0 at the edge of the search radius.
+
+The weights are a starting point chosen by judgment, not measured from user behavior. They
+live in one constant (`BALANCED_WEIGHTS`).
+
+### 38. Ranking takes a plain list of candidates
+
+`rankBaskets()` reads a handful of fields (complete, coverage, total, distance, freshness,
+items) and nothing about stores. A future multi-store optimizer can hand it candidates that
+each combine several stores and reuse the ordering unchanged.
+
+### 39. Distance is straight-line, in one replaceable function
+
+Distances use the haversine formula: as the crow flies, not by road. That is enough to order
+stores; it understates real travel. All radius searching goes through
+`geoSearchService.findStoresNear()`, which today measures every store in memory and can
+later hand the question to MySQL without any caller changing.
+
+The API accepts a radius in miles or kilometres (default 10 miles, the project being US-based)
+and returns distances in both.
+
+### 40. Money is summed in cents
+
+Prices are converted to whole cents before multiplying and adding, so totals carry no
+floating-point residue (ten items at 0.10 come to exactly 1.00).
+
+### 41. Mock inventory added
+
+Salt, black pepper, and eggs are now stocked by some mock stores: all three at stores 1, 2,
+and 5; salt and pepper at stores 3 and 4. For a typical pasta recipe this gives one complete,
+close, fresh, expensive store; one complete but stale and cheaper; two partial; and one
+cheapest of all but outside the default radius.
+
+No dependencies were added in Phase 4.
