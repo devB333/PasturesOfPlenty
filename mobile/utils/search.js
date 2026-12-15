@@ -30,6 +30,16 @@ export function parseCoordinates(latitudeText, longitudeText) {
   return { latitude, longitude };
 }
 
+/**
+ * Reads a US ZIP code typed as text: five digits, or ZIP+4 ("43215-1234"),
+ * of which the first five digits are used.
+ * @returns {{ zip: string } | { error: string }}
+ */
+export function parseZip(text) {
+  const match = String(text ?? '').trim().match(/^(\d{5})(?:-\d{4})?$/);
+  return match ? { zip: match[1] } : { error: 'Enter a 5-digit ZIP code, like 43215.' };
+}
+
 /** A search as route parameters (all strings), for router.push(). */
 export function toRouteParams({ latitude, longitude, radiusMiles, sort, includeOptional, locationLabel }) {
   return {

@@ -5,6 +5,7 @@ import {
   formatCoordinates,
   fromRouteParams,
   parseCoordinates,
+  parseZip,
   RADIUS_OPTIONS_MILES,
   SORT_OPTIONS,
   toRouteParams,
@@ -26,6 +27,27 @@ describe('parseCoordinates', () => {
   test('rejects an empty, non-numeric, or out-of-range longitude', () => {
     for (const text of ['', 'west', '180.5', '-181', null]) {
       assert.match(parseCoordinates('0', text).error, /Longitude/, String(text));
+    }
+  });
+});
+
+describe('parseZip', () => {
+  test('reads five digits, ignoring surrounding spaces', () => {
+    assert.deepEqual(parseZip('43215'), { zip: '43215' });
+    assert.deepEqual(parseZip('  43215 '), { zip: '43215' });
+  });
+
+  test('keeps leading zeros', () => {
+    assert.deepEqual(parseZip('00601'), { zip: '00601' });
+  });
+
+  test('uses the first five digits of ZIP+4', () => {
+    assert.deepEqual(parseZip('43215-1234'), { zip: '43215' });
+  });
+
+  test('rejects anything else with a message', () => {
+    for (const text of ['', '   ', '4321', '432156', 'abcde', '4321a', '43215-12', '43 215', null, undefined]) {
+      assert.match(parseZip(text).error, /5-digit ZIP code/, String(text));
     }
   });
 });

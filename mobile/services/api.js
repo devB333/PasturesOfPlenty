@@ -121,3 +121,12 @@ export function matchRecipe(id, { latitude, longitude, radiusMiles, sort, includ
     body: { latitude, longitude, radiusMiles, sort, includeOptional },
   });
 }
+
+/**
+ * GET /api/locations/zip/:zip - the coordinates of a US ZIP code.
+ * @param {string} zip Five digits.
+ * @returns {Promise<{ zip: string, latitude: number, longitude: number }>}
+ */
+export function lookupZip(zip) {
+  return apiRequest(`/api/locations/zip/${encodeURIComponent(zip)}`);
+}

@@ -11,7 +11,17 @@ import { SectionHeading } from '../../../components/SectionHeading';
 import { TextField } from '../../../components/TextField';
 import { useBackend, useLastSearch } from '../../../context/AppProvider';
 import { useDeviceLocation } from '../../../hooks/useDeviceLocation';
-import { DEFAULT_SEARCH, formatCoordinates, parseCoordinates, RADIUS_OPTIONS_MILES, SORT_OPTIONS, toRouteParams } from '../../../utils/search';
+import { lookupZip } from '../../../services/api';
+import { describeError } from '../../../utils/errors';
+import {
+  DEFAULT_SEARCH,
+  formatCoordinates,
+  parseCoordinates,
+  parseZip,
+  RADIUS_OPTIONS_MILES,
+  SORT_OPTIONS,
+  toRouteParams,
+} from '../../../utils/search';
 import { colors, spacing, type } from '../../../utils/theme';
 
 const RADIUS_CHOICES = RADIUS_OPTIONS_MILES.map((miles) => ({ value: miles, label: `${miles} mi` }));
@@ -33,6 +43,10 @@ export default function SearchScreen() {
   const [sort, setSort] = useState(start.sort);
   const [includeOptional, setIncludeOptional] = useState(start.includeOptional);
 
+  const [zipText, setZipText] = useState('');
+  const [zipError, setZipError] = useState(null);
+  const [zipLoading, setZipLoading] = useState(false);
+
   const [manualOpen, setManualOpen] = useState(false);
   const [latitudeText, setLatitudeText] = useState('');
   const [longitudeText, setLongitudeText] = useState('');
@@ -43,6 +57,26 @@ export default function SearchScreen() {
   const useDevice = async () => {
     const coordinates = await device.request();
     if (coordinates) setLocation({ ...coordinates, label: 'Your current location' });
+  };
+
+  const useZip = async () => {
+    if (zipLoading) return;
+    const parsed = parseZip(zipText);
+    if (parsed.error) {
+      setZipError(parsed.error);
+      return;
+    }
+
+    setZipError(null);
+    setZipLoading(true);
+    try {
+      const found = await lookupZip(parsed.zip);
+      setLocation({ latitude: found.latitude, longitude: found.longitude, label: `ZIP ${found.zip}` });
+    } catch (error) {
+      setZipError(describeError(error).message);
+    } finally {
+      setZipLoading(false);
+    }
   };
 
   const useManual = () => {
@@ -89,6 +123,28 @@ export default function SearchScreen() {
             {device.message}
           </Notice>
         ) : null}
+
+        <View style={styles.choice}>
+          <TextField
+            label="ZIP code"
+            value={zipText}
+            onChangeText={(value) => {
+              setZipText(value);
+              if (zipError) setZipError(null);
+            }}
+            onSubmitEditing={useZip}
+            keyboardType="number-pad"
+            inputMode="numeric"
+            returnKeyType="search"
+            maxLength={10}
+            placeholder="43215"
+            help={demo?.zip ? `The made-up demo stores are around ZIP ${demo.zip}.` : undefined}
+            error={zipError}
+            style={styles.zipField}
+            testID="zip"
+          />
+          <Button label="Use this ZIP code" variant="secondary" onPress={useZip} loading={zipLoading} testID="use-zip" />
+        </View>
 
         <View style={styles.choice}>
           <Button
@@ -174,6 +230,7 @@ const styles = StyleSheet.create({
   currentLabel: { fontSize: type.large, fontWeight: '600', color: colors.text },
   currentDetail: { fontSize: type.body, color: colors.textMuted, marginBottom: spacing.sm },
   choice: { marginTop: spacing.md },
+  zipField: { marginBottom: spacing.sm },
   help: { fontSize: type.small, color: colors.textSubtle, marginTop: spacing.xs },
   footerNote: { fontSize: type.small, color: colors.textMuted, marginBottom: spacing.sm },
   switchRow: { flexDirection: 'row', alignItems: 'center', marginTop: spacing.xl },

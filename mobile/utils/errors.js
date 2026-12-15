@@ -16,6 +16,7 @@ const MESSAGES = {
   NO_INGREDIENTS_FOUND: 'No ingredients could be read from that text. Put one ingredient on each line, like "2 cups flour".',
   NO_MATCHABLE_INGREDIENTS:
     "None of this recipe's ingredients are in the catalog yet, so there is nothing to search for. Edit the recipe and pick an ingredient for each line.",
+  ZIP_NOT_FOUND: 'That ZIP code was not found. Check the number, or try a neighboring ZIP code.',
   NOT_FOUND: 'That could not be found. It may have been removed, or the server may have restarted.',
 };
 

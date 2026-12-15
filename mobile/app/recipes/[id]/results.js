@@ -87,7 +87,7 @@ export default function ResultsScreen() {
           title={`No stores ${within}`}
           message={
             health?.demoLocation
-              ? 'The demo stores are all in the demo area. Go back and choose "Use the demo area", or widen the distance.'
+              ? `The demo stores are all in one area. Go back and enter ZIP ${health.demoLocation.zip}, or choose "Use the demo area".`
               : 'Try a wider distance or a different location.'
           }
           action={{ label: 'Change search', onPress: changeSearch }}

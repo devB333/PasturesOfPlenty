@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { loadZipTable, parseZipTable } from '../src/utils/zipTable.js';
 import { createLocationService } from '../src/services/location.service.js';
 import { zipParams } from '../src/validators/location.validators.js';
-import { MOCK_CENTER } from '../mocks/stores.js';
+import { MOCK_CENTER, MOCK_CENTER_ZIP } from '../mocks/stores.js';
 import { haversineKm } from '../src/utils/geo.js';
 
 describe('parseZipTable', () => {
@@ -51,8 +51,9 @@ describe('the bundled ZIP table', () => {
     assert.ok(near('90210', 34.09, -118.41) < 5); // Beverly Hills
   });
 
-  test('ZIP 43215 is inside the mock demo area, so a ZIP search can find the mock stores', () => {
-    assert.ok(haversineKm(table.get('43215'), MOCK_CENTER) < 3);
+  test("the demo area's ZIP code is where the mock stores are, so a ZIP search can find them", () => {
+    assert.equal(MOCK_CENTER_ZIP, '43215');
+    assert.ok(haversineKm(table.get(MOCK_CENTER_ZIP), MOCK_CENTER) < 3);
   });
 
   test('is read from disk once', () => {

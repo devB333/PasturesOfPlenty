@@ -12,6 +12,7 @@ describe('describeError', () => {
     assert.match(describeError({ code: 'NO_INGREDIENTS_FOUND' }).message, /one ingredient on each line/);
     assert.match(describeError({ code: 'NO_MATCHABLE_INGREDIENTS' }).message, /nothing to search for/);
     assert.match(describeError({ code: 'NOT_FOUND' }).message, /could not be found/);
+    assert.match(describeError({ code: 'ZIP_NOT_FOUND', message: 'ZIP code 00000 was not found.' }).message, /ZIP code was not found/);
   });
 
   test('lists validation issues, naming the ingredient and field', () => {

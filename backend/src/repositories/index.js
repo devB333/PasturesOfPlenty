@@ -43,7 +43,7 @@
 import { createMockProductRepository } from './mock/productRepository.js';
 import { createMockIngredientRepository } from './mock/ingredientRepository.js';
 import { createMockStoreRepository } from './mock/storeRepository.js';
-import { MOCK_CENTER } from '../../mocks/stores.js';
+import { MOCK_CENTER, MOCK_CENTER_ZIP } from '../../mocks/stores.js';
 import { createMockInventoryRepository } from './mock/inventoryRepository.js';
 import { createMockRecipeRepository } from './mock/recipeRepository.js';
 import { createMockIngestedRecordRepository } from './mock/ingestedRecordRepository.js';
@@ -55,7 +55,7 @@ export function createRepositories() {
     kind: 'mock',
     // A location with mock stores around it, so the app can offer "use the
     // demo area". A real data source has no such thing and omits this.
-    demoLocation: Object.freeze({ ...MOCK_CENTER, label: 'Demo area (mock stores)' }),
+    demoLocation: Object.freeze({ ...MOCK_CENTER, label: 'Demo area (mock stores)', zip: MOCK_CENTER_ZIP }),
     products: createMockProductRepository(),
     ingredients: createMockIngredientRepository(),
     stores: createMockStoreRepository(),

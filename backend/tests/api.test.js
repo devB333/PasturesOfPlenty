@@ -36,7 +36,12 @@ describe('HTTP API', () => {
       const res = await fetch(`${server.baseUrl}/api/health`);
       const { data } = await res.json();
 
-      assert.deepEqual(data.demoLocation, { latitude: 39.9612, longitude: -82.9988, label: 'Demo area (mock stores)' });
+      assert.deepEqual(data.demoLocation, {
+        latitude: 39.9612,
+        longitude: -82.9988,
+        label: 'Demo area (mock stores)',
+        zip: '43215',
+      });
     });
 
     test('includes a valid timestamp and a non-negative uptime', async () => {

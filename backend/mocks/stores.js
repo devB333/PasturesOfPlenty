@@ -7,6 +7,9 @@
 /** A convenient "user location" for development: all stores are placed relative to it. */
 export const MOCK_CENTER = Object.freeze({ latitude: 39.9612, longitude: -82.9988 });
 
+/** The real ZIP code MOCK_CENTER falls in, so a ZIP search can reach the mock stores. */
+export const MOCK_CENTER_ZIP = '43215';
+
 export const mockStores = [
   {
     id: 'store-001',
