@@ -3,10 +3,10 @@
 
 const NODE_ENVS = ['development', 'test', 'production'];
 
-function parsePort(value) {
+function parsePort(value, name = 'PORT') {
   const port = Number(value);
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
-    throw new Error(`Invalid PORT "${value}": expected an integer between 0 and 65535.`);
+    throw new Error(`Invalid ${name} "${value}": expected an integer between 0 and 65535.`);
   }
   return port;
 }
@@ -45,6 +45,37 @@ function parseFreshness(env) {
   return Object.freeze({ freshHours, staleHours });
 }
 
+function parseBoolean(name, value) {
+  if (value === 'true') return true;
+  if (value === 'false') return false;
+  throw new Error(`Invalid ${name} "${value}": expected true or false.`);
+}
+
+const DATA_SOURCES = ['mock', 'mysql'];
+
+function parseDataSource(value) {
+  if (!DATA_SOURCES.includes(value)) {
+    throw new Error(`Invalid DATA_SOURCE "${value}": expected one of ${DATA_SOURCES.join(', ')}.`);
+  }
+  return value;
+}
+
+/** Connection settings for the MySQL database. Read only when DATA_SOURCE is mysql. */
+function parseDatabase(env) {
+  if (!env.DB_USER) {
+    throw new Error('DATA_SOURCE is "mysql" but DB_USER is not set. Add the DB_* settings to backend/.env.');
+  }
+  return Object.freeze({
+    host: env.DB_HOST ?? '127.0.0.1',
+    port: parsePort(env.DB_PORT ?? '3306', 'DB_PORT'),
+    user: env.DB_USER,
+    password: env.DB_PASSWORD ?? '',
+    name: env.DB_NAME ?? 'grocery_db',
+    // Needed for a database on another machine. See repositories/mysql/db.js.
+    ssl: parseBoolean('DB_SSL', env.DB_SSL ?? 'false'),
+  });
+}
+
 /**
  * Builds the application configuration. Throws on invalid values so a
  * misconfigured server fails at startup instead of misbehaving later.
@@ -52,7 +83,12 @@ function parseFreshness(env) {
  * @param {Record<string, string | undefined>} env
  */
 export function loadConfig(env = process.env) {
+  const dataSource = parseDataSource(env.DATA_SOURCE ?? 'mock');
+
   return Object.freeze({
+    // 'mock' serves the in-memory mock data; 'mysql' serves the database.
+    dataSource,
+    database: dataSource === 'mysql' ? parseDatabase(env) : null,
     nodeEnv: parseNodeEnv(env.NODE_ENV ?? 'development'),
     port: parsePort(env.PORT ?? '3000'),
     host: env.HOST ?? '0.0.0.0',

@@ -2,8 +2,8 @@
 //
 // Services receive the object returned by createRepositories() and call only
 // the methods documented below. They never import a concrete repository, so
-// swapping the mock implementations for MySQL-backed ones means changing this
-// file and nothing above it.
+// which implementation is behind them - mock data in memory, or the MySQL
+// database - is decided in this file and nowhere above it.
 //
 // Rules every implementation follows:
 //   - Every method is async, even when the mock could answer synchronously,
@@ -12,8 +12,12 @@
 //     Deciding that a missing item is an HTTP 404 is the service's job.
 //   - Ids are opaque strings. Callers must not parse or construct them.
 //   - Returned objects are plain data in the application's own shape
-//     (camelCase). A MySQL implementation maps rows to these shapes, so the
+//     (camelCase). The MySQL implementation maps rows to these shapes, so the
 //     database schema is free to differ from them.
+//
+// Two optional members, present only where they mean something:
+//   ready()  resolves once the data source is usable; rejects with the reason
+//   close()  releases connections
 //
 // Interface:
 //
@@ -47,8 +51,16 @@ import { MOCK_CENTER, MOCK_CENTER_ZIP } from '../../mocks/stores.js';
 import { createMockInventoryRepository } from './mock/inventoryRepository.js';
 import { createMockRecipeRepository } from './mock/recipeRepository.js';
 import { createMockIngestedRecordRepository } from './mock/ingestedRecordRepository.js';
+import { createMysqlRepositories } from './mysql/index.js';
 
-export function createRepositories() {
+/**
+ * @param {{ dataSource?: 'mock' | 'mysql', database?: object | null }} [config]
+ *   From loadConfig(). Without it, or with dataSource 'mock', the in-memory
+ *   mock data is used.
+ */
+export function createRepositories(config = {}) {
+  if (config.dataSource === 'mysql') return createMysqlRepositories(config.database);
+
   return Object.freeze({
     // Reported by GET /api/health so it is always visible which
     // implementation is serving data.

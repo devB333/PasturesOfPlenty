@@ -4,7 +4,18 @@ import { loadConfig } from './config.js';
 import { createRepositories } from './repositories/index.js';
 
 const config = loadConfig();
-const repositories = createRepositories();
+const repositories = createRepositories(config);
+
+// With a database behind it, the server does not start until the database
+// answers: a wrong password is reported here, once, not on every request.
+try {
+  await repositories.ready?.();
+} catch (err) {
+  console.error(`[backend] cannot use the ${repositories.kind} data source: ${err.message}`);
+  await repositories.close?.().catch(() => {});
+  process.exit(1);
+}
+
 const app = createApp({ config, repositories });
 
 const server = app.listen(config.port, config.host);
@@ -24,6 +35,9 @@ server.on('error', (err) => {
 // Finish in-flight requests before exiting (Ctrl+C, container stop).
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
-    server.close(() => process.exit(0));
+    server.close(async () => {
+      await repositories.close?.().catch(() => {});
+      process.exit(0);
+    });
   });
 }

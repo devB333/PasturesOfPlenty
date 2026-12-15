@@ -12,10 +12,13 @@
     "dev": "node --env-file-if-exists=.env --watch src/server.js",
     "ingest": "node --env-file-if-exists=.env ingestion/cli.js once",
     "ingest:schedule": "node --env-file-if-exists=.env ingestion/cli.js schedule",
-    "test": "node --test \"tests/**/*.test.js\""
+    "db:seed": "node --env-file-if-exists=.env scripts/seedMockData.js",
+    "test": "node --test \"tests/**/*.test.js\"",
+    "test:db": "node --env-file-if-exists=.env.test --test --test-concurrency=1 \"tests/mysql/*.test.js\""
   },
   "dependencies": {
     "express": "^5.3.0",
+    "mysql2": "^3.27.0",
     "node-cron": "^4.6.0"
   }
 }

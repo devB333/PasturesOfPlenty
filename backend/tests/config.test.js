@@ -56,3 +56,44 @@ describe('loadConfig', () => {
     assert.throws(() => loadConfig({ INVENTORY_FRESH_HOURS: '48', INVENTORY_STALE_HOURS: '24' }), /Invalid INVENTORY_STALE_HOURS/);
   });
 });
+
+describe('loadConfig: data source', () => {
+  test('defaults to mock data, with no database settings', () => {
+    const config = loadConfig({});
+    assert.equal(config.dataSource, 'mock');
+    assert.equal(config.database, null);
+  });
+
+  test('ignores DB_* settings unless the data source is mysql', () => {
+    assert.equal(loadConfig({ DB_USER: 'someone', DB_PORT: 'not a port' }).database, null);
+  });
+
+  test('reads the database settings when the data source is mysql', () => {
+    const config = loadConfig({
+      DATA_SOURCE: 'mysql',
+      DB_HOST: 'db.example',
+      DB_PORT: '3307',
+      DB_USER: 'app',
+      DB_PASSWORD: 'secret',
+      DB_NAME: 'groceries',
+      DB_SSL: 'true',
+    });
+    assert.equal(config.dataSource, 'mysql');
+    assert.deepEqual(config.database, {
+      host: 'db.example', port: 3307, user: 'app', password: 'secret', name: 'groceries', ssl: true,
+    });
+  });
+
+  test('database settings default to a local server and the grocery_db database', () => {
+    assert.deepEqual(loadConfig({ DATA_SOURCE: 'mysql', DB_USER: 'app' }).database, {
+      host: '127.0.0.1', port: 3306, user: 'app', password: '', name: 'grocery_db', ssl: false,
+    });
+  });
+
+  test('rejects mysql without a user, an unknown data source, and bad DB_PORT or DB_SSL', () => {
+    assert.throws(() => loadConfig({ DATA_SOURCE: 'mysql' }), /DB_USER is not set/);
+    assert.throws(() => loadConfig({ DATA_SOURCE: 'postgres' }), /Invalid DATA_SOURCE/);
+    assert.throws(() => loadConfig({ DATA_SOURCE: 'mysql', DB_USER: 'app', DB_PORT: 'x' }), /Invalid DB_PORT/);
+    assert.throws(() => loadConfig({ DATA_SOURCE: 'mysql', DB_USER: 'app', DB_SSL: 'yes' }), /Invalid DB_SSL/);
+  });
+});

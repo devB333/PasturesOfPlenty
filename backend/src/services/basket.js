@@ -143,6 +143,9 @@ export function buildBasket({ needs, inventory, freshness = {} }) {
       lineTotal: fromCents(cents),
       currency: record.currency ?? 'USD',
       stockQuantity: record.stockQuantity ?? null,
+      // 'in_stock' | 'low_stock' | 'unknown' when the data source records it
+      // (the database does); null when it only says available or not.
+      availability: record.availability ?? null,
       observedAt: record.observedAt ?? null,
       ...classifyFreshness(record.observedAt, freshness),
       // 'mock' or 'simulated' until real inventory exists; always passed through.
