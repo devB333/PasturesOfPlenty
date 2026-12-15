@@ -450,7 +450,7 @@ Tests are written alongside each phase; this phase closes gaps and adds end-to-e
 ### Database integration (built; not yet run against the owner's database)
 
 - [x] Receive the schema from the project owner (`schema.sql`, 2026-12-15)
-- [ ] Receive the connection details (question 11)
+- [x] Receive the connection details (question 11; checked read-only, the tables are empty)
 - [x] Implement MySQL repositories against the existing interface
       (`backend/src/repositories/mysql/`)
 - [x] Move ingredient aliases, categories, and the approximate conversion figures out of the
@@ -548,10 +548,13 @@ None of the open items block Phase 6.
 10. **Trying the app on a phone.** *Open; the owner will try it later (2026-12-15).* Everything so far was run as the web build
     (question 4). Running it in Expo Go on a phone would exercise the real permission dialog
     and keyboard. It needs the network setup described in `README.md`.
-11. **Database connection details.** *Open.* The schema arrived; the user name and password
-    the application should connect with did not. They go in `backend/.env` (`DB_USER`,
-    `DB_PASSWORD`, and `DATA_SOURCE=mysql`), which is git-ignored. A dedicated account that can
-    only read and write `grocery_db` is safer than `root`, but either works.
+11. **Database connection details.** *Answered (2026-12-15): the `root` account of the local
+    server.* The user name and password are in `backend/.env` (git-ignored). The connection
+    was checked read-only: `grocery_db` has all eight tables, and all of them are empty, so
+    `DATA_SOURCE` is still `mock` there. A dedicated account that can only read and write
+    `grocery_db` would be safer than `root`, but either works. Note that the password in
+    `docker-compose.yaml` is not the one the server accepts: MySQL only reads
+    `MYSQL_ROOT_PASSWORD` the first time it creates its data volume.
 12. **Recipe lines that match no ingredient.** *Open, for the owner to decide.* The app's
     "milk was not found - did you mean whole milk?" needs somewhere to keep a line that has no
     ingredient yet. `RecipeIngredients.ingredient_id` is `NOT NULL`, so such lines live only in
