@@ -81,7 +81,7 @@ Screens never call `fetch` directly, so error handling is uniform.
 | `expo-router`, `expo-linking`, `expo-constants`, `@expo/log-box`, `@expo/metro-runtime`, `react-native-screens`, `react-native-safe-area-context` | mobile | Expo Router and its required peer dependencies |
 | `react-dom`, `react-native-web` | mobile | Web build, used for verification (see 7) |
 
-Not yet added, deliberately: `expo-location` (Phase 5). For the Phase 2 packages, see
+`expo-location` was added in Phase 5 (decision 52). For the Phase 2 packages, see
 decision 19.
 
 ## Phase 2
@@ -417,3 +417,111 @@ close, fresh, expensive store; one complete but stale and cheaper; two partial; 
 cheapest of all but outside the default radius.
 
 No dependencies were added in Phase 4.
+
+---
+
+## Phase 5
+
+### 42. Three backend additions for the app
+
+The screens needed three things the API did not have:
+
+- `GET /api/recipes` for the list of previous recipes (anticipated in the plan).
+- `PUT /api/recipes/:id` so an edited recipe replaces the stored one and is matched again.
+  Without it the app would have had to create a new recipe for every edit, filling the list
+  with near-duplicates. It replaces all the lines at once rather than patching one, because
+  the server re-resolves every line anyway and a whole-list replace has no ordering or
+  concurrency rules to get wrong.
+- `demoLocation` in `GET /api/health`, present only with mock data. The mock stores sit
+  around one invented point; a developer's real location is nowhere near it. The app offers
+  "Use the demo area" when the backend reports one, so the button disappears by itself when
+  real data arrives.
+
+### 43. Edits are saved as they are made
+
+On the Recipe screen each change (edit, add, remove, pick a suggestion) is sent to the server
+at once, and the server's answer replaces what is shown. There is no Save button and no
+"unsaved changes" to lose by pressing Back. The other benefit is feedback: rename "milk" to
+"whole milk" and the line shows straight away that it matched and how many products exist.
+The plan's "confirm" step is pressing **Find stores**.
+
+While a save is in flight, further edits are disabled, so two saves cannot overtake each
+other. If a save fails, the change stays on screen under a notice with **Try again**, and the
+search is disabled until it is saved. The last remaining line cannot be removed, because the
+API requires at least one.
+
+### 44. The app never matches ingredients itself
+
+Only the backend decides which catalog ingredient a line is. The app shows the result and the
+suggestions it was given. When the user picks a suggestion, the app sends that ingredient's
+id with the line; otherwise it sends the name and lets the server match it as before. One
+matcher means the Recipe screen and the store search can never disagree.
+
+### 45. The search travels in the address
+
+The Stores and Store screens take the location, radius, and sort order as route parameters
+rather than from shared state. So in the web build a results page can be reloaded or
+bookmarked, re-sorting is just a parameter change, and the Store screen can be opened on its
+own. Both screens show the same search, so the latest answer is kept in memory and opening a
+store does not repeat the request.
+
+### 46. Location: asked for late, used once
+
+The permission prompt appears only when the user presses **Use my current location**, never
+on launch. The app asks for city-block accuracy (enough for "within 10 miles", faster, and
+lighter on the battery) and only while in use; background location is switched off in
+`app.json`. The coordinates go to this project's backend for that search and are not stored
+anywhere. If permission is refused or no position comes back, the screen says so and the
+other two ways of setting a location remain.
+
+### 47. Manual location is coordinates, for now
+
+The plan calls for manual location entry. Typing an address or ZIP code needs a geocoding
+service, and none can be chosen without the owner: the phone's own geocoder does not work in
+the web build (the only build in use), and hosted ones need an account or key. So manual
+entry is a latitude and longitude, validated, with a note that US longitudes are negative.
+The choice of a geocoder is question 9 in the plan.
+
+### 48. Mock data is labeled on screen
+
+Wherever stores or prices appear while the backend reports `dataSource: "mock"`, a "Demo
+data" notice says they are made up. This extends the rule that mock data is always labeled to
+the place a person is most likely to mistake it for real.
+
+### 49. No state or data-fetching library
+
+Screen state is ordinary React state. One small provider (`context/AppProvider.js`) holds the
+two things every screen shares: the backend health check and the last search settings. Data
+loading is one hook, `useAsyncData`, about fifty lines: it loads, reloads, and discards an
+answer that arrives after a newer request. A library would add a dependency to do the same
+for five screens.
+
+### 50. Each opening of the editor is a new form
+
+The ingredient editor first kept one form and refilled it whenever a line was opened. Driving
+the app in a browser showed the flaw: for one render the form still held the previous line's
+values, and input typed in that instant was mixed into them (changing "1" to "2" saved "12").
+The form is now created per line, with that line's values as its starting state, so there is
+nothing to refill. The Recipe screen had the same shape of problem (a list filled in one
+render after the data arrived) and was changed to derive the list from the loaded recipe.
+
+### 51. What is tested, and how
+
+The app's logic lives in pure functions under `mobile/utils/` (reading "1 1/2" as an amount,
+formatting money and distances, search settings, the editable copy of a recipe, error
+messages) and has 59 tests run by Node's built-in runner, the same tool the backend uses. The
+`npm test` script passes `--disable-warning=MODULE_TYPELESS_PACKAGE_JSON`: the alternative,
+marking the whole app as an ES module package, could change how Expo's tooling loads its own
+configuration files.
+
+The screens were checked by building the web app and driving it in a headless browser against
+the real backend, including failures (see the plan). That was a one-off check; the scripts
+are not part of the project, because keeping them would add a browser-automation dependency.
+Whether to add automated screen tests is left for Phase 6.
+
+### 52. Dependency added
+
+| Package | Where | Why |
+| ------- | ----- | --- |
+| `expo-location` | mobile | Asking for and reading the device's location, on phones and in the browser. Planned since Phase 1 (decision 9). Installed with `npx expo install`, which picks the version matching the Expo SDK. |
+

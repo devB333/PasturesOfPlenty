@@ -3,8 +3,8 @@
 Recipe-based grocery store application: enter a recipe, get a ranked list of nearby
 stores that carry what it needs, based on ingredient availability, total cost, and distance.
 
-**Current status:** Phases 1-4 complete and verified. The backend is feature-complete on mock data.
-Phases 5-6 not started.
+**Current status:** Phases 1-5 complete and verified. The backend and the mobile app cover the whole
+flow on mock data. Phase 6 not started.
 
 ---
 
@@ -101,7 +101,7 @@ Every API response is one of:
 
 `code` is a stable machine-readable identifier; `details` is optional.
 
-### Request flow for the core feature (the backend side is built; the app side is Phase 5)
+### Request flow for the core feature
 
 1. App sends recipe text → `POST /api/recipes` → recipe parser → structured ingredients, each
    resolved to a catalog ingredient and its candidate products, stored.
@@ -118,11 +118,13 @@ Every API response is one of:
 ```text
 .                              (repository root; the spec calls it grocery-app/)
 ├── mobile/
-│   ├── app/                   Expo Router screens (_layout.js, index.js, ...)
+│   ├── app/                   Expo Router screens: index.js (Home), recipes/[id]/...
 │   ├── components/            Reusable UI components
+│   ├── context/               AppProvider.js - state shared by every screen
 │   ├── services/              api.js - the only code that calls the backend
-│   ├── hooks/                 React hooks
-│   ├── utils/                 config.js and pure helpers
+│   ├── hooks/                 React hooks (data loading, device location)
+│   ├── utils/                 config.js and pure helpers (formatting, amounts, search)
+│   ├── tests/                 Tests for utils/
 │   ├── assets/
 │   └── .env.example
 ├── backend/
@@ -171,6 +173,7 @@ Every API response is one of:
 | `backend/ingestion/` has `cli.js`, `config.js`, `http.js`, `logger.js` beyond the proposed files | `sync.js` and `scheduler.js` stay free of command-line and environment handling, so they can be tested directly; the HTTP client and logger are shared by every provider. |
 | Added `backend/src/validators/` | Keeps the rules for each request (what a valid recipe body is) apart from the generic middleware that applies them. |
 | `mobile/` uses Expo Router | The proposed `mobile/app/` folder is Expo Router's convention (file = screen). |
+| Added `mobile/context/` and `mobile/tests/` | One provider holds the state every screen shares; the tests cover the pure helpers in `utils/`. |
 
 ---
 
@@ -182,15 +185,17 @@ Every API response is one of:
 | `GET /api/products`              | 3     | Done   |
 | `GET /api/products/:id`          | 3     | Done   |
 | `GET /api/ingredients`           | 3     | Done   |
+| `GET /api/recipes`               | 5     | Done   |
 | `POST /api/recipes`              | 3     | Done   |
 | `GET /api/recipes/:id`           | 3     | Done   |
+| `PUT /api/recipes/:id`           | 5     | Done   |
 | `GET /api/stores`                | 4     | Done   |
 | `GET /api/stores/nearby`         | 4     | Done   |
 | `GET /api/stores/:id/inventory`  | 4     | Done   |
 | `POST /api/recipes/:id/match`    | 4     | Done   |
 
-Likely addition, to be confirmed when Phase 5 is planned: `GET /api/recipes` (list), needed by
-the Home screen's "previously submitted recipes". The repository already supports it.
+`GET /api/recipes` and `PUT /api/recipes/:id` were added in Phase 5 for the Home screen's list
+and the Recipe screen's edits. The repository interface gained `recipes.update(id, changes)`.
 
 `POST /api/recipes/:id/match` takes a location, an optional radius (miles or km), a sort mode,
 `includeOptional`, and `limit`.
@@ -372,18 +377,49 @@ Design decisions 31-41 in [docs/decisions.md](docs/decisions.md) explain the cho
 - List endpoints are not paged, and the store inventory listing looks up each product
   separately; both are for the database to do properly.
 
-### Phase 5 - Mobile interface
+### Phase 5 - Mobile interface ✅
 
-- [ ] Navigation between screens
-- [ ] Home: enter/paste a recipe, list previous recipes (image/document upload is future work)
-- [ ] Recipe: show parsed ingredients; add, remove, edit; confirm
-- [ ] Search configuration: location permission (`expo-location`), manual location entry,
-      radius, sort mode
-- [ ] Results: ranked stores with distance, coverage count and percentage, estimated total,
-      missing ingredients, freshness; complete vs. partial clearly marked
-- [ ] Store details: products, brands, prices, package sizes, packages required, availability,
-      total
-- [ ] Loading, empty, and error states on every screen
+- [x] Navigation between screens (Expo Router stack: Home → Recipe → Find stores → Stores → Store)
+- [x] Home: enter or paste a recipe, list previous recipes (image/document upload is future work)
+- [x] Recipe: show parsed ingredients and whether each was found; add, remove, edit; pick a
+      suggested match; continue to the search
+- [x] Search configuration: location permission (`expo-location`), manual location entry
+      (coordinates), a demo-area shortcut while on mock data, radius, sort mode, optional
+      ingredients
+- [x] Results: ranked stores with distance, coverage count and percentage, estimated total,
+      missing ingredients, freshness; complete vs. partial clearly marked; re-sort in place
+- [x] Store details: products, brands, prices, package sizes, packages required, availability,
+      total; unavailable and optional ingredients listed separately
+- [x] Loading, empty, and error states on every screen
+- [x] Backend additions the screens needed: `GET /api/recipes`, `PUT /api/recipes/:id`, and
+      `demoLocation` in `GET /api/health` (12 tests added, 500 total)
+- [x] Tests for the app's logic: 59, run with `npm test` in `mobile/`
+
+**How it was verified**
+
+| Check | Result |
+| ----- | ------ |
+| Backend tests | 500 passing |
+| Mobile logic tests | 59 passing |
+| Web build | Bundles without errors (`expo export --platform web`) |
+| Whole flow in a real browser | The built app was driven by a headless Chromium against the real backend: enter a recipe, add / edit / remove lines, pick a suggestion, set a location three ways, search, re-sort, open complete and partial stores. All steps passed |
+| Totals on screen | Match the API's: e.g. the stale store's Alfredo basket, $33.10, 9 of 9 |
+| Failure cases in the browser | Backend unreachable (Home), failed save then retry (Recipe), slow save, server error then retry (Stores), no stores in range, nothing matchable, unknown recipe, location permission denied, invalid coordinates, missing search location |
+| Screen sizes | 320 px wide: no sideways scrolling. 1280 px wide: content stays in a 720 px column |
+| A fault found this way | The ingredient editor briefly showed the previously edited line's values, and input typed in that instant was mixed into them (editing 1 lb to 2 saved 12). Fixed; see decision 50 |
+
+**Known limits**
+
+- **Only the web build was run.** The app has not been run on iOS or Android. Nothing in it
+  is web-specific, but native behavior (the permission dialog, the keyboard, the modal) is
+  untested.
+- **Manual location entry is latitude and longitude.** Entering an address or ZIP code needs
+  a geocoding service, which is a decision for the project owner (question 9).
+- **The screens have no automated tests.** The browser walkthrough was a one-off check, not a
+  kept test suite. Whether to add one is a Phase 6 decision.
+- **Recipes cannot be renamed or deleted** in the app, and are lost when the backend restarts
+  (they live in the mock repository's memory until the database exists).
+- **Search settings are remembered only until the app is closed.**
 
 ### Phase 6 - Testing
 
@@ -419,7 +455,7 @@ minimizing leftover ingredients.
 
 ## 6. Questions for the project owner
 
-None of the open items block Phase 5.
+None of the open items block Phase 6.
 
 1. **Region and currency.** *Answered (2026-12-14): United States, USD.* Phase 2 investigates
    US retailer APIs and US coverage of the open datasets.
@@ -452,3 +488,13 @@ None of the open items block Phase 5.
    (today `conversions` in `backend/mocks/ingredients.js`; a reference table in the code once
    the database supplies the ingredients). Package counts always round up, and uncertain
    figures lean toward buying more.
+9. **Entering a location by address or ZIP code.** *Open.* The app can use the device's
+   location or typed coordinates. Typing "43215" or a street address needs a geocoding
+   service to turn it into coordinates. The options: the phone's built-in geocoder (free, no
+   key, but it does not work in the web build); a hosted service such as the US Census
+   geocoder (free, US addresses only) or Google or Mapbox (an API key, usage limits, possibly
+   cost); or a ZIP-code table stored in your database. Tell me which you prefer, or whether
+   coordinates and device location are enough.
+10. **Trying the app on a phone.** *Open.* Everything so far was run as the web build
+    (question 4). Running it in Expo Go on a phone would exercise the real permission dialog
+    and keyboard. It needs the network setup described in `README.md`.

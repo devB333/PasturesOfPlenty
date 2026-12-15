@@ -3,11 +3,11 @@
 Enter a recipe and get a ranked list of nearby grocery stores that carry what it needs,
 based on ingredient availability, total cost, and distance.
 
-**Status: Phases 1-4 complete.** The backend does the whole job: it parses a recipe, resolves
-each line to a catalog ingredient, finds the stores near a location, works out what the recipe
-would cost at each, and ranks them. Mock repositories stand in for the database, and the data
-ingestion pipeline runs. The mobile screens (Phase 5) are not built yet; the mobile app so far
-only shows that it can reach the backend.
+**Status: Phases 1-5 complete.** The backend parses a recipe, resolves each line to a catalog
+ingredient, finds the stores near a location, works out what the recipe would cost at each,
+and ranks them. The mobile app covers the whole flow: enter a recipe, review and correct its
+ingredients, choose where to search, and compare stores. Mock repositories stand in for the
+database, and the data ingestion pipeline runs.
 
 - [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) - roadmap and status
 - [docs/data-providers.md](docs/data-providers.md) - which data sources can be used, and why
@@ -122,8 +122,29 @@ npx expo start
 ```
 
 Then press `w` for the web build, `a` for an Android emulator, or scan the QR code with
-Expo Go on a phone. The Home screen shows **Backend connected** when it can reach the API,
-or **Backend unreachable** with the address it tried.
+Expo Go on a phone. If the app cannot reach the API, the Home screen shows **Backend
+unreachable** with the address it tried.
+
+### Using the app
+
+| Screen | What it does |
+| ------ | ------------ |
+| **Home** | Paste a recipe (or press *Fill in an example*). Lists the recipes entered so far. |
+| **Recipe** | Shows each ingredient that was read and whether it was found in the catalog. Add, edit, or remove lines, or pick a suggested match. Each change is saved as you make it. |
+| **Find stores** | Choose the location, the distance, and how to order the results. |
+| **Stores** | Nearby stores, ranked. Each shows distance, how much of the recipe it has, the total, what is missing, and how old its prices are. |
+| **Store** | What to buy at one store: product, package size, number of packages, price, and what it cannot supply. |
+
+**Choosing a location.** There are three ways:
+
+- *Use the demo area* - offered while the backend serves mock data. **Use this one for now:**
+  the mock stores are all placed around one point, so a search around your real location
+  finds nothing.
+- *Use my current location* - the device or browser asks for permission first. The
+  coordinates go only to this project's backend, for that one search, and are not stored.
+- *Enter coordinates instead* - type a latitude and longitude.
+
+Recipes are held in the backend's memory, so restarting the backend clears the list.
 
 ### Pointing the app at the backend
 
@@ -153,17 +174,23 @@ This project was set up from WSL with the files on the Windows drive.
 - If Expo does not pick up file edits automatically, restart it. File-change notifications
   are unreliable for files on the Windows drive when accessed from WSL.
 
-Only the web build was tested during Phase 1; emulator and phone setups above are standard
-Expo/Android behavior but were not exercised.
+Only the web build has been run and tested, through Phase 5. The emulator and phone setups
+above are standard Expo behavior but were not exercised, and the app has not been run on iOS
+or Android.
 
 ## Tests
 
 ```bash
 cd backend
-npm test
+npm test        # 500 tests
+
+cd ../mobile
+npm test        # 59 tests
 ```
 
-Uses Node's built-in test runner. API tests start the real Express app on a temporary port.
+Both use Node's built-in test runner. The backend's API tests start the real Express app on a
+temporary port. The mobile tests cover the app's logic (reading amounts, formatting, search
+settings, the editable recipe); the screens themselves are not covered by automated tests.
 
 ## API
 
@@ -176,12 +203,14 @@ Every response has the same envelope:
 
 | Endpoint | Purpose |
 | -------- | ------- |
-| `GET /api/health` | Is the API up, and which data source is behind it |
+| `GET /api/health` | Is the API up, and which data source is behind it. With mock data it also returns `demoLocation`, the point the mock stores surround |
 | `GET /api/products` | List products. Optional filters: `ingredientId`, `category`, `q` |
 | `GET /api/products/:id` | One product |
 | `GET /api/ingredients` | List ingredients. Optional filters: `category`, `q` |
+| `GET /api/recipes` | Summaries of the stored recipes, newest first |
 | `POST /api/recipes` | Create a recipe from text or from structured ingredient lines |
 | `GET /api/recipes/:id` | A stored recipe, matched against the current catalog |
+| `PUT /api/recipes/:id` | Replace a recipe's ingredient lines (and optionally its title); the lines are matched again |
 | `POST /api/recipes/:id/match` | Rank nearby stores for a recipe |
 | `GET /api/stores` | List stores |
 | `GET /api/stores/nearby` | Stores within a radius of a point, nearest first |
@@ -290,6 +319,14 @@ curl -X POST http://localhost:3000/api/recipes \
 ```
 
 A request carries either `text` or `ingredients`, never both.
+
+### Editing a recipe
+
+`PUT /api/recipes/:id` takes `{ "title"?: string, "ingredients": [ ... ] }`, where each line
+has the same fields as a structured line in `POST /api/recipes`. The lines replace the stored
+ones entirely and are matched again; a line with an `ingredientId` is taken as that
+ingredient. The original text and the list of skipped lines are kept. The response is the
+updated recipe, in the same shape as `GET /api/recipes/:id`, with `updatedAt` set.
 
 ### Ranking stores for a recipe
 
