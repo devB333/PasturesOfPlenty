@@ -229,6 +229,20 @@ The app reads the backend address from `EXPO_PUBLIC_API_URL`. Copy `mobile/.env.
 A physical phone must be on the same network as the computer, and the computer's firewall
 must allow incoming connections on port 3000.
 
+### How it looks
+
+The app has one look: a dark, PlayStation-era menu. Square beveled panels, a pixel font
+(VT323, under the SIL Open Font License; the licence is next to the font in
+`mobile/assets/fonts/`), and gradients drawn as ordered-dither patterns instead of smooth
+blends.
+
+- Every color, size, and bevel is in `mobile/utils/theme.js`.
+- The dither patterns are generated, not drawn by hand. After changing a color they use, or
+  a pattern, run `node scripts/buildDither.js` in `mobile/`. It rewrites the tiles in
+  `mobile/assets/dither/` and `mobile/utils/ditherTiles.js`.
+- Text goes through `mobile/components/Text.js`, which sets the font. Use it instead of
+  React Native's `Text`.
+
 ### Notes for Windows + WSL
 
 This project was set up from WSL with the files on the Windows drive.

@@ -1,7 +1,8 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from './Text';
 import { describeFreshness, estimateReasonLabel, formatMoney, formatPackageSize, plural, stockLabel } from '../utils/format';
 import { formatAmount } from '../utils/quantity';
-import { colors, spacing, tone, type } from '../utils/theme';
+import { caps, colors, spacing, tone, type } from '../utils/theme';
 
 /** "2 cups + 1 stick": what the recipe's lines ask for, as written. */
 function recipeAmount(lines) {
@@ -54,9 +55,9 @@ const styles = StyleSheet.create({
   row: { paddingVertical: spacing.md, borderTopWidth: 1, borderTopColor: colors.border },
   top: { flexDirection: 'row', alignItems: 'flex-start' },
   titleBlock: { flex: 1, marginRight: spacing.sm },
-  ingredient: { fontSize: type.small, fontWeight: '600', color: colors.textMuted, textTransform: 'capitalize' },
+  ingredient: { fontSize: type.small, color: colors.info, ...caps },
   product: { fontSize: type.large, color: colors.text },
-  lineTotal: { fontSize: type.large, fontWeight: '700', color: colors.text },
+  lineTotal: { fontSize: type.large, color: colors.primary },
   detail: { fontSize: type.small, color: colors.textMuted, marginTop: 2 },
   note: { fontSize: type.small, marginTop: spacing.xs },
 });

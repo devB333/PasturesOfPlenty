@@ -1,4 +1,5 @@
-import { RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, StyleSheet, View } from 'react-native';
+import { Text } from '../../../components/Text';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Button } from '../../../components/Button';
 import { ChoiceChips } from '../../../components/ChoiceChips';
@@ -11,7 +12,7 @@ import { useBackend } from '../../../context/AppProvider';
 import { useRecipeMatch } from '../../../hooks/useRecipeMatch';
 import { plural } from '../../../utils/format';
 import { fromRouteParams, SORT_OPTIONS, toRouteParams } from '../../../utils/search';
-import { colors, spacing, type } from '../../../utils/theme';
+import { colors, spacing, titleShadow, type } from '../../../utils/theme';
 
 const SORT_CHOICES = SORT_OPTIONS.map(({ value, label }) => ({ value, label }));
 
@@ -56,7 +57,7 @@ export default function ResultsScreen() {
   const within = `within ${search.radiusMiles} mi`;
 
   return (
-    <Screen refreshControl={<RefreshControl refreshing={match.reloading} onRefresh={match.reload} />}>
+    <Screen refreshControl={<RefreshControl refreshing={match.reloading} onRefresh={match.reload} tintColor={colors.primary} colors={[colors.primary]} progressBackgroundColor={colors.surface} />}>
       <Text style={styles.title} accessibilityRole="header">
         {recipe.title}
       </Text>
@@ -144,10 +145,10 @@ export default function ResultsScreen() {
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: type.title, fontWeight: '700', color: colors.text },
+  title: { fontSize: type.title, color: colors.text, ...titleShadow },
   place: { fontSize: type.body, color: colors.textMuted, marginTop: spacing.xs },
   summary: { fontSize: type.body, color: colors.textMuted, marginBottom: spacing.lg },
-  sortLabel: { fontSize: type.body, fontWeight: '600', color: colors.text, marginBottom: spacing.xs },
+  sortLabel: { fontSize: type.body, color: colors.text, marginBottom: spacing.xs },
   sort: { marginBottom: spacing.md },
   footnote: { fontSize: type.small, color: colors.textSubtle, marginTop: spacing.sm, marginBottom: spacing.sm },
 });

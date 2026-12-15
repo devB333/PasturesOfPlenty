@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '../../../../components/Text';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Badge } from '../../../../components/Badge';
 import { BasketItemRow } from '../../../../components/BasketItemRow';
@@ -12,7 +13,7 @@ import { useBackend } from '../../../../context/AppProvider';
 import { useRecipeMatch } from '../../../../hooks/useRecipeMatch';
 import { describeFreshness, formatDistance, formatMoney, hoursSince, missingReasonLabel, plural } from '../../../../utils/format';
 import { fromRouteParams } from '../../../../utils/search';
-import { colors, spacing, tone, type } from '../../../../utils/theme';
+import { caps, colors, spacing, titleShadow, tone, type } from '../../../../utils/theme';
 
 // Store screen: what to buy at one store for the recipe, and what it lacks.
 export default function StoreScreen() {
@@ -144,7 +145,7 @@ export default function StoreScreen() {
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: type.title, fontWeight: '700', color: colors.text },
+  title: { fontSize: type.title, color: colors.text, ...titleShadow },
   address: { fontSize: type.body, color: colors.textMuted, marginTop: spacing.xs },
   badges: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: spacing.sm, rowGap: spacing.xs, marginTop: spacing.md },
   coverage: { fontSize: type.body, color: colors.text },
@@ -152,7 +153,7 @@ const styles = StyleSheet.create({
   freshness: { fontSize: type.small, marginTop: spacing.sm, marginBottom: spacing.lg },
   missingRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border },
   missingName: { flex: 1, fontSize: type.body, color: colors.text, textTransform: 'capitalize', marginRight: spacing.sm },
-  missingReason: { fontSize: type.body, color: colors.warning, fontWeight: '600' },
+  missingReason: { fontSize: type.body, color: colors.warning },
   totalRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -161,7 +162,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 2,
     borderTopColor: colors.text,
   },
-  totalLabel: { fontSize: type.large, fontWeight: '700', color: colors.text },
-  total: { fontSize: type.title, fontWeight: '700', color: colors.text },
+  totalLabel: { fontSize: type.large, color: colors.text, ...caps },
+  total: { fontSize: type.title, color: colors.primary, ...titleShadow },
   note: { fontSize: type.small, color: colors.textSubtle, marginTop: spacing.xs },
 });

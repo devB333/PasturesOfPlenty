@@ -1,5 +1,6 @@
-import { StyleSheet, Text, View } from 'react-native';
-import { radius, spacing, tone as toneColors, type } from '../utils/theme';
+import { StyleSheet, View } from 'react-native';
+import { Text } from './Text';
+import { lineHeight, spacing, tone as toneColors, type } from '../utils/theme';
 import { Button } from './Button';
 
 /**
@@ -19,7 +20,7 @@ export function Notice({ tone = 'info', title, children, details = [], action, t
 
   return (
     <View
-      style={[styles.notice, { backgroundColor, borderLeftColor: color }]}
+      style={[styles.notice, { backgroundColor, borderColor: color }]}
       testID={testID}
       // Errors are announced by screen readers as soon as they appear.
       accessibilityRole={tone === 'danger' ? 'alert' : undefined}
@@ -42,8 +43,8 @@ export function Notice({ tone = 'info', title, children, details = [], action, t
 }
 
 const styles = StyleSheet.create({
-  notice: { borderLeftWidth: 4, borderRadius: radius.sm, padding: spacing.md, marginBottom: spacing.md },
-  title: { fontSize: type.body, fontWeight: '700', marginBottom: 2 },
-  message: { fontSize: type.body, lineHeight: 21 },
+  notice: { borderWidth: 1, borderLeftWidth: 6, padding: spacing.md, marginBottom: spacing.md },
+  title: { fontSize: type.large, marginBottom: 2 },
+  message: { fontSize: type.body, lineHeight: lineHeight(type.body) },
   action: { marginTop: spacing.md, alignSelf: 'flex-start' },
 });

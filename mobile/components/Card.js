@@ -1,10 +1,12 @@
 import { StyleSheet, View } from 'react-native';
-import { colors, radius, spacing } from '../utils/theme';
+import { colors, raised, spacing } from '../utils/theme';
+import { Dither } from './Dither';
 
-/** A white panel that groups related content. */
+/** A raised panel that groups related content, lit from the top by a dithered gradient. */
 export function Card({ children, style, testID }) {
   return (
     <View style={[styles.card, style]} testID={testID}>
+      <Dither name="fadeSurface" />
       {children}
     </View>
   );
@@ -13,10 +15,9 @@ export function Card({ children, style, testID }) {
 const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
+    ...raised,
     padding: spacing.lg,
     marginBottom: spacing.md,
+    overflow: 'hidden',
   },
 });

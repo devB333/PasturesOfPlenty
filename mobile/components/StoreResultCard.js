@@ -1,6 +1,8 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './Text';
 import { describeFreshness, formatDistance, formatMoney, hoursSince, plural } from '../utils/format';
-import { colors, radius, spacing, tone, type } from '../utils/theme';
+import { colors, raised, spacing, titleShadow, tone, type } from '../utils/theme';
+import { Dither } from './Dither';
 import { Badge } from './Badge';
 
 /**
@@ -23,6 +25,7 @@ export function StoreResultCard({ result, onPress }) {
       accessibilityHint="Shows what to buy at this store"
       style={({ pressed }) => [styles.card, complete ? styles.complete : styles.partial, pressed && styles.pressed]}
     >
+      <Dither name="fadeSurface" />
       <View style={styles.header}>
         <Text style={styles.rank}>{result.rank}</Text>
         <View style={styles.titleBlock}>
@@ -56,10 +59,9 @@ export function StoreResultCard({ result, onPress }) {
 const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
+    ...raised,
     borderLeftWidth: 6,
+    overflow: 'hidden',
     padding: spacing.lg,
     marginBottom: spacing.md,
   },
@@ -67,16 +69,16 @@ const styles = StyleSheet.create({
   partial: { borderLeftColor: colors.warning },
   pressed: { backgroundColor: colors.neutralBackground },
   header: { flexDirection: 'row', alignItems: 'flex-start' },
-  rank: { fontSize: type.title, fontWeight: '700', color: colors.textSubtle, width: 32 },
+  rank: { fontSize: type.title, color: colors.primary, ...titleShadow, width: 32 },
   titleBlock: { flex: 1, marginRight: spacing.sm },
-  name: { fontSize: type.large, fontWeight: '700', color: colors.text },
+  name: { fontSize: type.large, color: colors.text },
   address: { fontSize: type.small, color: colors.textMuted, marginTop: 2 },
   totalBlock: { alignItems: 'flex-end' },
-  total: { fontSize: type.large, fontWeight: '700', color: colors.text },
+  total: { fontSize: type.large, color: colors.primary },
   // `gap` rather than a margin, so the count has no stray indent when it wraps under the badge.
   badges: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: spacing.sm, rowGap: spacing.xs, marginTop: spacing.md },
   coverage: { fontSize: type.body, color: colors.text },
   missing: { fontSize: type.body, color: colors.text, marginTop: spacing.sm },
-  missingLabel: { fontWeight: '600' },
+  missingLabel: { color: colors.warning },
   freshness: { fontSize: type.small, marginTop: spacing.sm },
 });

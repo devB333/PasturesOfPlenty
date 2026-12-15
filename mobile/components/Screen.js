@@ -1,6 +1,7 @@
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, spacing } from '../utils/theme';
+import { colors, pixel, spacing } from '../utils/theme';
+import { Dither } from './Dither';
 
 // Keeps text lines a readable length on wide screens (the web build, tablets).
 const MAX_CONTENT_WIDTH = 720;
@@ -16,6 +17,8 @@ export function Screen({ children, footer, refreshControl }) {
 
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      {/* The navigation bar's color, dithering away behind the content as it scrolls. */}
+      <Dither name="fadeGlow" />
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[styles.content, !footer && { paddingBottom: spacing.xl + insets.bottom }]}
@@ -43,7 +46,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
     backgroundColor: colors.surface,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
+    borderTopWidth: pixel,
+    borderTopColor: colors.bevelLight,
   },
 });

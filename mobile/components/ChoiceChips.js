@@ -1,5 +1,6 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, radius, spacing, type } from '../utils/theme';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './Text';
+import { colors, raised, spacing, type } from '../utils/theme';
 
 /**
  * A row of options of which exactly one is selected.
@@ -40,15 +41,19 @@ const styles = StyleSheet.create({
     minWidth: 52,
     paddingHorizontal: spacing.md,
     margin: spacing.xs,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
+    ...raised,
     backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  selected: { backgroundColor: colors.primary, borderColor: colors.primary },
+  selected: {
+    backgroundColor: colors.primary,
+    borderTopColor: colors.primaryDark,
+    borderLeftColor: colors.primaryDark,
+    borderBottomColor: colors.primaryLight,
+    borderRightColor: colors.primaryLight,
+  },
   pressed: { backgroundColor: colors.neutralBackground },
   label: { fontSize: type.body, color: colors.text },
-  selectedLabel: { color: colors.onPrimary, fontWeight: '600' },
+  selectedLabel: { color: colors.onPrimary },
 });

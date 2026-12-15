@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '../../../components/Text';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Button } from '../../../components/Button';
 import { IngredientEditor } from '../../../components/IngredientEditor';
@@ -12,7 +13,7 @@ import { getRecipe, updateRecipe } from '../../../services/api';
 import { describeError } from '../../../utils/errors';
 import { plural } from '../../../utils/format';
 import { applyEdit, chooseIngredient, emptyDraftLine, summarize, toDraftLines, toRequestLines } from '../../../utils/recipeDraft';
-import { colors, spacing, type } from '../../../utils/theme';
+import { colors, spacing, titleShadow, type } from '../../../utils/theme';
 
 const MAX_LINES = 200; // the backend's limit
 
@@ -172,11 +173,11 @@ export default function RecipeScreen() {
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: type.title, fontWeight: '700', color: colors.text },
+  title: { fontSize: type.title, color: colors.text, ...titleShadow },
   summary: { fontSize: type.body, color: colors.textMuted, marginTop: spacing.xs, marginBottom: spacing.lg },
   hint: { fontSize: type.small, color: colors.textSubtle, marginBottom: spacing.md },
   footerNote: { fontSize: type.small, color: colors.warning, marginBottom: spacing.sm },
   skipped: { marginTop: spacing.xl },
-  skippedTitle: { fontSize: type.body, fontWeight: '600', color: colors.textMuted, marginBottom: spacing.xs },
+  skippedTitle: { fontSize: type.body, color: colors.textMuted, marginBottom: spacing.xs },
   skippedLine: { fontSize: type.small, color: colors.textMuted, marginBottom: 2 },
 });

@@ -1,7 +1,10 @@
 import { useState } from 'react';
-import { Modal, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from './Text';
+import { Dither } from './Dither';
+import { Toggle } from './Toggle';
 import { formatQuantity, parseAmountInput, UNIT_OPTIONS, unitLabel } from '../utils/quantity';
-import { colors, radius, spacing, type } from '../utils/theme';
+import { colors, raised, spacing, titleShadow, type } from '../utils/theme';
 import { Button } from './Button';
 import { ChoiceChips } from './ChoiceChips';
 import { TextField } from './TextField';
@@ -65,6 +68,8 @@ function EditorForm({ line, isNew, onSave, onCancel }) {
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onCancel}>
       <View style={styles.backdrop}>
+        {/* The screen behind shows through a dither pattern, not a smooth tint. */}
+        <Dither name="stippleDark" fill />
         <View style={styles.dialog} accessibilityViewIsModal accessibilityRole="none" testID="ingredient-editor">
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
             <Text style={styles.title} accessibilityRole="header">
@@ -110,7 +115,7 @@ function EditorForm({ line, isNew, onSave, onCancel }) {
                 <Text style={styles.label}>Optional ingredient</Text>
                 <Text style={styles.help}>Optional ingredients are priced separately, not in the store total.</Text>
               </View>
-              <Switch value={optional} onValueChange={setOptional} accessibilityLabel="Optional ingredient" />
+              <Toggle value={optional} onValueChange={setOptional} accessibilityLabel="Optional ingredient" />
             </View>
 
             <View style={styles.buttons}>
@@ -129,19 +134,19 @@ function EditorForm({ line, isNew, onSave, onCancel }) {
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(17, 24, 39, 0.5)', justifyContent: 'center', padding: spacing.lg },
+  backdrop: { flex: 1, justifyContent: 'center', padding: spacing.lg },
   dialog: {
     width: '100%',
     maxWidth: 520,
     maxHeight: '100%',
     alignSelf: 'center',
-    backgroundColor: colors.background,
-    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    ...raised,
     overflow: 'hidden',
   },
   content: { padding: spacing.lg },
-  title: { fontSize: type.title, fontWeight: '700', color: colors.text, marginBottom: spacing.lg },
-  label: { fontSize: type.body, fontWeight: '600', color: colors.text, marginBottom: spacing.xs },
+  title: { fontSize: type.title, color: colors.text, ...titleShadow, marginBottom: spacing.lg },
+  label: { fontSize: type.body, color: colors.textMuted, marginBottom: spacing.xs },
   help: { fontSize: type.small, color: colors.textSubtle },
   notes: { marginTop: spacing.lg },
   switchRow: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.xl },

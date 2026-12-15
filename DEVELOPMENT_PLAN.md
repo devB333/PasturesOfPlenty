@@ -120,7 +120,8 @@ Every API response is one of:
 .                              (repository root; the spec calls it grocery-app/)
 ├── mobile/
 │   ├── app/                   Expo Router screens: index.js (Home), recipes/[id]/...
-│   ├── components/            Reusable UI components
+│   ├── components/            Reusable UI components (Text.js and Dither.js carry the look)
+│   ├── scripts/               buildDither.js - generates the dither patterns
 │   ├── context/               AppProvider.js - state shared by every screen
 │   ├── services/              api.js - the only code that calls the backend
 │   ├── hooks/                 React hooks (data loading, device location)

@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { StyleSheet, Switch, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '../../../components/Text';
+import { Toggle } from '../../../components/Toggle';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Button } from '../../../components/Button';
 import { Card } from '../../../components/Card';
@@ -219,7 +221,7 @@ export default function SearchScreen() {
           <Text style={styles.switchLabel}>Require optional ingredients</Text>
           <Text style={styles.help}>Off: optional ingredients are priced separately and a store can be complete without them.</Text>
         </View>
-        <Switch value={includeOptional} onValueChange={setIncludeOptional} accessibilityLabel="Require optional ingredients" />
+        <Toggle value={includeOptional} onValueChange={setIncludeOptional} accessibilityLabel="Require optional ingredients" />
       </View>
     </Screen>
   );
@@ -227,7 +229,7 @@ export default function SearchScreen() {
 
 const styles = StyleSheet.create({
   current: { marginBottom: spacing.sm },
-  currentLabel: { fontSize: type.large, fontWeight: '600', color: colors.text },
+  currentLabel: { fontSize: type.large, color: colors.primary },
   currentDetail: { fontSize: type.body, color: colors.textMuted, marginBottom: spacing.sm },
   choice: { marginTop: spacing.md },
   zipField: { marginBottom: spacing.sm },
@@ -235,5 +237,5 @@ const styles = StyleSheet.create({
   footerNote: { fontSize: type.small, color: colors.textMuted, marginBottom: spacing.sm },
   switchRow: { flexDirection: 'row', alignItems: 'center', marginTop: spacing.xl },
   switchText: { flex: 1, marginRight: spacing.md },
-  switchLabel: { fontSize: type.body, fontWeight: '600', color: colors.text },
+  switchLabel: { fontSize: type.body, color: colors.text },
 });

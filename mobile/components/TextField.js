@@ -1,5 +1,7 @@
-import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { colors, radius, spacing, type } from '../utils/theme';
+import { useState } from 'react';
+import { Platform, StyleSheet, TextInput, View } from 'react-native';
+import { fontFamily, Text } from './Text';
+import { colors, edges, spacing, sunken, type } from '../utils/theme';
 
 /**
  * A labeled text box with optional help text and error message.
@@ -7,7 +9,9 @@ import { colors, radius, spacing, type } from '../utils/theme';
  *
  * @param {{ label: string, help?: string, error?: string | null, multiline?: boolean, style?: object }} props
  */
-export function TextField({ label, help, error, multiline = false, style, ...inputProps }) {
+export function TextField({ label, help, error, multiline = false, style, onFocus, onBlur, ...inputProps }) {
+  const [focused, setFocused] = useState(false);
+
   return (
     <View style={[styles.field, style]}>
       <Text style={styles.label}>{label}</Text>
@@ -17,8 +21,16 @@ export function TextField({ label, help, error, multiline = false, style, ...inp
         aria-invalid={Boolean(error)}
         multiline={multiline}
         placeholderTextColor={colors.textSubtle}
-        style={[styles.input, multiline && styles.multiline, error && styles.inputError]}
+        style={[styles.input, multiline && styles.multiline, focused && styles.inputFocused, error && styles.inputError]}
         {...inputProps}
+        onFocus={(event) => {
+          setFocused(true);
+          onFocus?.(event);
+        }}
+        onBlur={(event) => {
+          setFocused(false);
+          onBlur?.(event);
+        }}
       />
       {error ? (
         <Text style={styles.error} accessibilityRole="alert">
@@ -33,20 +45,22 @@ export function TextField({ label, help, error, multiline = false, style, ...inp
 
 const styles = StyleSheet.create({
   field: { marginBottom: spacing.lg },
-  label: { fontSize: type.body, fontWeight: '600', color: colors.text, marginBottom: spacing.xs },
+  label: { fontSize: type.body, color: colors.textMuted, marginBottom: spacing.xs },
   input: {
     minHeight: 48,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.sm,
-    backgroundColor: colors.surface,
+    ...sunken,
+    backgroundColor: colors.inset,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
+    fontFamily,
     fontSize: type.large,
     color: colors.text,
+    // The browser's own focus ring is rounded and white; inputFocused replaces it.
+    ...Platform.select({ web: { outlineStyle: 'none' }, default: {} }),
   },
   multiline: { minHeight: 180, textAlignVertical: 'top' },
-  inputError: { borderColor: colors.danger, borderWidth: 2 },
+  inputFocused: edges(colors.primary),
+  inputError: edges(colors.danger),
   help: { marginTop: spacing.xs, fontSize: type.small, color: colors.textSubtle },
-  error: { marginTop: spacing.xs, fontSize: type.small, color: colors.danger, fontWeight: '600' },
+  error: { marginTop: spacing.xs, fontSize: type.small, color: colors.danger },
 });

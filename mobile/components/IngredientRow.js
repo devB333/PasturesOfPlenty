@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from './Text';
 import { plural } from '../utils/format';
 import { formatAmount } from '../utils/quantity';
 import { colors, spacing, type } from '../utils/theme';
@@ -102,7 +103,7 @@ export function IngredientRow({ line, disabled, canRemove, onEdit, onRemove, onC
 const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
   name: { flex: 1, fontSize: type.large, color: colors.text, marginRight: spacing.sm },
-  amount: { fontWeight: '700' },
+  amount: { color: colors.primary },
   detail: { fontSize: type.small, color: colors.textMuted, marginTop: 2 },
   match: { fontSize: type.small, color: colors.textMuted, marginTop: spacing.sm },
   suggestions: { flexDirection: 'row', flexWrap: 'wrap', marginTop: spacing.xs, marginHorizontal: -spacing.xs },

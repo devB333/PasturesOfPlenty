@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../components/Text';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { BackendStatusCard } from '../components/BackendStatusCard';
 import { Button } from '../components/Button';
@@ -13,7 +14,7 @@ import { useBackend } from '../context/AppProvider';
 import { useAsyncData } from '../hooks/useAsyncData';
 import { createRecipe, listRecipes } from '../services/api';
 import { formatDate, plural } from '../utils/format';
-import { colors, spacing, type } from '../utils/theme';
+import { colors, raised, spacing, titleShadow, type } from '../utils/theme';
 
 const TEXT_MAX_LENGTH = 20000; // the backend's limit for recipe text
 const TITLE_MAX_LENGTH = 200;
@@ -169,8 +170,8 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   status: { marginBottom: spacing.md },
-  title: { fontSize: type.title, fontWeight: '700', color: colors.text, marginBottom: spacing.xs },
-  subtitle: { fontSize: type.body, lineHeight: 21, color: colors.textMuted, marginBottom: spacing.lg },
+  title: { fontSize: type.title, color: colors.text, ...titleShadow, marginBottom: spacing.xs },
+  subtitle: { fontSize: type.body, lineHeight: 22, color: colors.textMuted, marginBottom: spacing.lg },
   example: { marginTop: spacing.sm, alignItems: 'center' },
   recipe: {
     flexDirection: 'row',
@@ -179,14 +180,12 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.lg,
     marginBottom: spacing.sm,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.border,
+    ...raised,
     backgroundColor: colors.surface,
   },
   recipePressed: { backgroundColor: colors.neutralBackground },
   recipeText: { flex: 1 },
-  recipeTitle: { fontSize: type.large, fontWeight: '600', color: colors.text },
+  recipeTitle: { fontSize: type.large, color: colors.text },
   recipeMeta: { fontSize: type.small, color: colors.textMuted, marginTop: 2 },
-  chevron: { fontSize: 28, color: colors.textSubtle, marginLeft: spacing.sm },
+  chevron: { fontSize: 28, color: colors.primary, marginLeft: spacing.sm },
 });

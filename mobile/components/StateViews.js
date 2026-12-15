@@ -1,4 +1,5 @@
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { Text } from './Text';
 import { describeError } from '../utils/errors';
 import { colors, spacing, type } from '../utils/theme';
 import { Button } from './Button';
@@ -50,7 +51,7 @@ export function EmptyView({ title, message, action, testID = 'empty' }) {
 const styles = StyleSheet.create({
   centered: { alignItems: 'center', paddingVertical: spacing.xl, paddingHorizontal: spacing.lg },
   loadingLabel: { marginTop: spacing.md, fontSize: type.body, color: colors.textMuted },
-  emptyTitle: { fontSize: type.large, fontWeight: '600', color: colors.text, textAlign: 'center' },
-  emptyMessage: { marginTop: spacing.sm, fontSize: type.body, lineHeight: 21, color: colors.textMuted, textAlign: 'center' },
+  emptyTitle: { fontSize: type.large, color: colors.text, textAlign: 'center' },
+  emptyMessage: { marginTop: spacing.sm, fontSize: type.body, lineHeight: 22, color: colors.textMuted, textAlign: 'center' },
   emptyAction: { marginTop: spacing.lg },
 });

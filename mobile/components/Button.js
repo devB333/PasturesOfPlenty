@@ -1,5 +1,7 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
-import { colors, radius, spacing, type } from '../utils/theme';
+import { ActivityIndicator, Pressable, StyleSheet } from 'react-native';
+import { Text } from './Text';
+import { caps, colors, edges, pixel, spacing, type } from '../utils/theme';
+import { Dither } from './Dither';
 
 /**
  * @param {{
@@ -33,8 +35,15 @@ export function Button({ label, onPress, variant = 'primary', loading = false, d
         inactive && styles.inactive,
       ]}
     >
-      {loading ? <ActivityIndicator color={textColor} style={styles.spinner} /> : null}
-      <Text style={[styles.label, compact && styles.compactLabel, { color: textColor }]}>{label}</Text>
+      {({ pressed }) => (
+        <>
+          {/* A filled button is shaded like a physical key: lit at the top, dark at the bottom, and the reverse while held down. */}
+          {variant === 'primary' ? <Dither name={pressed ? 'fadeDark' : 'fadeLight'} /> : null}
+          {variant === 'primary' && !pressed ? <Dither name="fadeDark" edge="bottom" /> : null}
+          {loading ? <ActivityIndicator color={textColor} style={styles.spinner} /> : null}
+          <Text style={[styles.label, compact && styles.compactLabel, { color: textColor }]}>{label}</Text>
+        </>
+      )}
     </Pressable>
   );
 }
@@ -43,23 +52,35 @@ const styles = StyleSheet.create({
   base: {
     minHeight: 48,
     paddingHorizontal: spacing.lg,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: 'transparent',
+    borderWidth: pixel,
+    ...edges('transparent'),
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
   // Still a comfortable 44-point touch target.
   compact: { minHeight: 44, paddingHorizontal: spacing.md },
-  primary: { backgroundColor: colors.primary },
-  primaryPressed: { backgroundColor: colors.primaryPressed },
-  secondary: { backgroundColor: colors.surface, borderColor: colors.primary },
+  primary: {
+    backgroundColor: colors.primary,
+    borderTopColor: colors.primaryLight,
+    borderLeftColor: colors.primaryLight,
+    borderBottomColor: colors.primaryDark,
+    borderRightColor: colors.primaryDark,
+  },
+  primaryPressed: {
+    backgroundColor: colors.primaryPressed,
+    borderTopColor: colors.primaryDark,
+    borderLeftColor: colors.primaryDark,
+    borderBottomColor: colors.primaryLight,
+    borderRightColor: colors.primaryLight,
+  },
+  secondary: { backgroundColor: colors.surface, ...edges(colors.primary) },
   quiet: { backgroundColor: 'transparent' },
   danger: { backgroundColor: 'transparent' },
   pressed: { backgroundColor: colors.neutralBackground },
   inactive: { opacity: 0.5 },
   spinner: { marginRight: spacing.sm },
-  label: { fontSize: type.large, fontWeight: '600' },
+  label: { fontSize: type.large, ...caps },
   compactLabel: { fontSize: type.body },
 });

@@ -1,5 +1,6 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, radius, spacing, type } from '../utils/theme';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './Text';
+import { colors, edges, raised, spacing, type } from '../utils/theme';
 
 /**
  * A vertical list of options, each with a description, of which exactly one
@@ -45,17 +46,14 @@ const styles = StyleSheet.create({
     minHeight: 56,
     padding: spacing.md,
     marginBottom: spacing.sm,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
+    ...raised,
     backgroundColor: colors.surface,
   },
-  selected: { borderColor: colors.primary, borderWidth: 2, padding: spacing.md - 1 },
+  selected: edges(colors.primary),
   pressed: { backgroundColor: colors.neutralBackground },
   dot: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+    width: 20,
+    height: 20,
     borderWidth: 2,
     borderColor: colors.textSubtle,
     alignItems: 'center',
@@ -63,8 +61,8 @@ const styles = StyleSheet.create({
     marginRight: spacing.md,
   },
   dotSelected: { borderColor: colors.primary },
-  dotInner: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.primary },
+  dotInner: { width: 8, height: 8, backgroundColor: colors.primary },
   text: { flex: 1 },
-  label: { fontSize: type.body, fontWeight: '600', color: colors.text },
+  label: { fontSize: type.large, color: colors.text },
   description: { fontSize: type.small, color: colors.textMuted, marginTop: 2 },
 });

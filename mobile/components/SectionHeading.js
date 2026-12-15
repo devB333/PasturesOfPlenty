@@ -1,5 +1,6 @@
-import { StyleSheet, Text } from 'react-native';
-import { colors, spacing, type } from '../utils/theme';
+import { StyleSheet } from 'react-native';
+import { Text } from './Text';
+import { caps, colors, spacing, titleShadow, type } from '../utils/theme';
 
 /** A heading above a group of content. */
 export function SectionHeading({ children }) {
@@ -11,5 +12,5 @@ export function SectionHeading({ children }) {
 }
 
 const styles = StyleSheet.create({
-  heading: { fontSize: type.large, fontWeight: '700', color: colors.text, marginTop: spacing.md, marginBottom: spacing.sm },
+  heading: { fontSize: type.large, color: colors.info, ...caps, ...titleShadow, marginTop: spacing.md, marginBottom: spacing.sm },
 });

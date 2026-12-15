@@ -1,4 +1,6 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './Text';
+import { caps, colors, pixel, raised, spacing, type } from '../utils/theme';
 import { API_BASE_URL } from '../utils/config';
 
 const HEADINGS = {
@@ -21,7 +23,7 @@ export function BackendStatusCard({ status, health, error, onRetry }) {
   return (
     <View style={[styles.card, styles[status]]} testID="backend-status" accessibilityRole="summary">
       <View style={styles.headingRow}>
-        {status === 'checking' && <ActivityIndicator style={styles.spinner} />}
+        {status === 'checking' && <ActivityIndicator color={colors.primary} style={styles.spinner} />}
         <Text style={styles.heading}>{HEADINGS[status]}</Text>
       </View>
 
@@ -64,29 +66,24 @@ export function BackendStatusCard({ status, health, error, onRetry }) {
 }
 
 const styles = StyleSheet.create({
-  card: {
-    borderWidth: 1,
-    borderLeftWidth: 6,
-    borderRadius: 8,
-    padding: 16,
-    backgroundColor: '#fff',
-  },
-  checking: { borderColor: '#9ca3af' },
-  connected: { borderColor: '#15803d' },
-  error: { borderColor: '#b91c1c' },
-  headingRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
-  spinner: { marginRight: 8 },
-  heading: { fontSize: 18, fontWeight: '600', color: '#111827' },
-  detail: { fontSize: 14, color: '#374151', marginBottom: 4 },
-  note: { fontSize: 13, color: '#6b7280', marginTop: 8 },
+  card: { ...raised, borderLeftWidth: 6, padding: spacing.lg, backgroundColor: colors.surface },
+  checking: { borderLeftColor: colors.neutral },
+  connected: { borderLeftColor: colors.success },
+  error: { borderLeftColor: colors.danger },
+  headingRow: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.sm },
+  spinner: { marginRight: spacing.sm },
+  heading: { fontSize: type.large, color: colors.text },
+  detail: { fontSize: type.body, color: colors.textMuted, marginBottom: spacing.xs },
+  note: { fontSize: type.small, color: colors.textSubtle, marginTop: spacing.sm },
   button: {
-    marginTop: 16,
+    marginTop: spacing.lg,
     alignSelf: 'flex-start',
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 6,
-    backgroundColor: '#1f2937',
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    borderWidth: pixel,
+    borderColor: colors.primary,
+    backgroundColor: colors.surface,
   },
-  buttonPressed: { opacity: 0.7 },
-  buttonText: { color: '#fff', fontSize: 14, fontWeight: '600' },
+  buttonPressed: { backgroundColor: colors.neutralBackground },
+  buttonText: { color: colors.primary, fontSize: type.body, ...caps },
 });
