@@ -3,8 +3,10 @@
 Recipe-based grocery store application: enter a recipe, get a ranked list of nearby
 stores that carry what it needs, based on ingredient availability, total cost, and distance.
 
-**Current status:** Phases 1-5 complete and verified. The backend and the mobile app cover the whole
-flow on mock data. Phase 6 not started.
+**Current status:** Phases 1-5 complete and verified. Database integration is built and
+tested against a throwaway copy of the owner's schema; it has not yet been run against the
+owner's own database (that needs the connection details). Mock data remains the default.
+Phase 6 not started.
 
 ---
 
@@ -23,23 +25,22 @@ These apply to every phase.
 - **One phase at a time.** Each phase ends with tests passing and a short summary before the
   next begins.
 
-### Database: off limits until the schema is provided
+### Database: owned by the project owner
 
-The MySQL database is designed, implemented, and hosted by the project owner.
-Until the schema and connection details are handed over, this codebase must not contain:
+The MySQL database is designed, implemented, and hosted by the project owner. The schema was
+handed over on 2026-12-15 as `schema.sql`, and the application was built to fit it as it is.
 
-- a database schema, table definitions, relationships, SQL scripts, or migrations;
-- MySQL server or Docker configuration;
-- a database connection, driver, or ORM;
-- SQL queries of any kind.
+- The application **reads and writes rows**. It does not create, alter, or drop tables, and
+  contains no migrations. `schema.sql` is the owner's file; the only thing that executes it
+  is the database test suite, against a throwaway database (see `README.md`, Tests).
+- All SQL lives in `backend/src/repositories/mysql/` (and one seed script). Services,
+  controllers, and routes are the same whichever data source is behind them.
+- No ORM. Queries are written by hand and take their values as parameters.
+- MySQL server and Docker configuration stay with the owner.
 
-Persistence is simulated by in-memory **mock repositories** behind a small interface
-(`backend/src/repositories/index.js`). Integrating MySQL later means writing new
-implementations of that interface; services, controllers, and routes do not change.
-
+Mock data is still the default data source, and still what the tests and the demo run on.
 The shapes in `backend/mocks/` are the application's working data model, **not a schema
-proposal**. The real schema may differ freely; the MySQL repositories will map rows to
-these shapes.
+proposal**: the MySQL repositories map rows to those shapes, so the two are free to differ.
 
 ---
 
@@ -134,7 +135,9 @@ Every API response is one of:
 │   │   ├── services/
 │   │   ├── repositories/
 │   │   │   ├── index.js       The repository interface + createRepositories()
-│   │   │   └── mock/          In-memory implementations
+│   │   │   ├── mock/          In-memory implementations
+│   │   │   └── mysql/         MySQL implementations: all of the application's SQL
+│   │   ├── reference/         ingredientReference.js - aliases and unit conversions
 │   │   ├── middleware/
 │   │   ├── validators/        Request validators used by middleware/validate.js
 │   │   ├── utils/
@@ -152,13 +155,15 @@ Every API response is one of:
 │   │   └── sync.js            One ingestion run: extract, transform, load
 │   ├── mocks/                 Mock data, clearly labeled
 │   ├── data/                  zip-centroids.csv - real ZIP code reference data (US Census)
-│   ├── scripts/               buildZipTable.js - regenerates that file
-│   ├── tests/
+│   ├── scripts/               buildZipTable.js - regenerates that file;
+│   │                          seedMockData.js - fills an empty database with mock data
+│   ├── tests/                 tests/mysql/ runs only against a throwaway MySQL server
 │   ├── package.json
 │   └── .env.example
 ├── docs/
 │   ├── data-providers.md      Phase 2 investigation: sources, limits, licences
 │   └── decisions.md           Architectural decision log
+├── schema.sql                 The MySQL schema (the project owner's file)
 ├── .gitignore
 ├── DEVELOPMENT_PLAN.md
 └── README.md
@@ -442,16 +447,53 @@ Tests are written alongside each phase; this phase closes gaps and adds end-to-e
 - [ ] External provider failures (timeouts, rate limits, malformed data)
 - [ ] API-level test of the full recipe → match flow
 
-### Future phase - Database integration (blocked until the schema is provided)
+### Database integration (built; not yet run against the owner's database)
 
-- [ ] Receive the schema and connection details from the project owner
-- [ ] Implement MySQL repositories against the existing interface
-- [ ] Move the approximate conversion figures (density, piece weight) out of the mock
-      ingredients into a reference table in the application code, since the schema will not
-      store them (question 8)
-- [ ] Select the implementation through configuration
-- [ ] Point ingestion output at the real repositories
-- [ ] Consider delegating radius filtering to MySQL
+- [x] Receive the schema from the project owner (`schema.sql`, 2026-12-15)
+- [ ] Receive the connection details (question 11)
+- [x] Implement MySQL repositories against the existing interface
+      (`backend/src/repositories/mysql/`)
+- [x] Move ingredient aliases, categories, and the approximate conversion figures out of the
+      mock ingredients into a reference table in the application code
+      (`backend/src/reference/ingredientReference.js`), since the schema does not store them
+- [x] Select the implementation through configuration (`DATA_SOURCE`, default `mock`)
+- [x] Fail at startup, with the reason, if the database cannot be reached or lacks a table
+- [x] A seed script for an empty database (`npm run db:seed`; mock data, labeled)
+- [ ] Run the application against the owner's database
+- [ ] Point ingestion output at the database (it still keeps its records in memory; the
+      schema has no table for raw ingestion records, so this means writing `Products` and
+      `Inventory` rows)
+- [ ] Consider delegating radius filtering to MySQL (every store is read and filtered in code,
+      which is fine for a few hundred stores)
+
+**How the tables map to the application**
+
+| Table | Read as | Notes |
+| ----- | ------- | ----- |
+| `Ingredients` | ingredient | `name`, `description`. Aliases, category, conversions come from the reference table, by name |
+| `Products` + `ProductIngredients` | product | `gtin` is returned as `upc`. The link table gives the product's ingredient; the application expects one per product (question 2). If a product has several links it is found under each ingredient, and listed with the lowest ingredient id |
+| `Retailers` + `Stores` | store | Name is "retailer city"; address is `adress`, city, state, postal code |
+| `Inventory` | inventory record | `last_checked` is the observation time. `availability`: only `out_of_stock` rules a product out; `unknown` is offered and labeled. A row with no price is never put in a basket |
+| `Recipes` + `RecipeIngredients` | recipe | Written by the application. See the limits below |
+
+**What the schema has no place for** (the full table is in `README.md`): lines that matched
+no ingredient, a recipe's original text and skipped lines, the time of its last edit, the name
+as written, the low end of a quantity range, a currency, and raw ingestion records. The first
+three are kept in the server's memory until it restarts.
+
+**Verification (2026-12-15)**, against a throwaway MySQL 8.4 server loaded from `schema.sql`:
+
+| Check | Result |
+| ----- | ------ |
+| Backend tests without a database | 532 pass |
+| Database tests (`npm run test:db`) | 45 pass |
+| Same recipe matched over MySQL and over mock data, 4 sort orders, optional on and off | Identical baskets, totals, coverage, and order in all 8 |
+| The app in a browser with the backend on MySQL | Recipe stored; "milk" reported with suggestions and stored once chosen; an edited amount (1 1/3 lb) kept; ZIP 43215 finds 4 stores, 2 complete; store details and totals shown; a far-away ZIP finds none |
+| Server restarted | The recipe is still listed, opens, and can be searched |
+| Wrong password, unknown database, nothing listening | The server prints the reason and does not start |
+| A database that stops answering while the server runs | 503 `DATABASE_UNAVAILABLE` (API test) |
+
+Not done: nothing was run against the owner's database, and no phone was involved.
 
 ### Future ideas (out of scope for now)
 
@@ -472,7 +514,10 @@ None of the open items block Phase 6.
    Phase 3; the mock products carry the link as `ingredientId`.
    *Answered (2026-12-15): the link is one-to-one from the product's side - each product
    links to exactly one ingredient* (an ingredient can still have many products).
-   *Still to confirm:* whether products and ingredients remain separate records.
+   *Confirmed by the schema (2026-12-15):* products and ingredients are separate tables,
+   joined by `ProductIngredients`. That table would also allow one product to link to several
+   ingredients; the application handles it (see Database integration) but treats one as the
+   norm.
 3. **Identifier types.** The code treats ids as opaque strings. Numeric database ids are
    fine; the repositories convert at the boundary.
 4. **How the app will be run during development.** *Answered (2026-12-14): the web build
@@ -503,3 +548,18 @@ None of the open items block Phase 6.
 10. **Trying the app on a phone.** *Open; the owner will try it later (2026-12-15).* Everything so far was run as the web build
     (question 4). Running it in Expo Go on a phone would exercise the real permission dialog
     and keyboard. It needs the network setup described in `README.md`.
+11. **Database connection details.** *Open.* The schema arrived; the user name and password
+    the application should connect with did not. They go in `backend/.env` (`DB_USER`,
+    `DB_PASSWORD`, and `DATA_SOURCE=mysql`), which is git-ignored. A dedicated account that can
+    only read and write `grocery_db` is safer than `root`, but either works.
+12. **Recipe lines that match no ingredient.** *Open, for the owner to decide.* The app's
+    "milk was not found - did you mean whole milk?" needs somewhere to keep a line that has no
+    ingredient yet. `RecipeIngredients.ingredient_id` is `NOT NULL`, so such lines live only in
+    the server's memory and are gone after a restart. Keeping them would take a schema change
+    (for example, allowing the ingredient to be empty and storing the name as written). It is
+    the owner's schema and the owner's call; the app works either way.
+13. **Three column names.** *For information.* `Recipes.descriptoin`, `Retailers.retialer_id`,
+    and `Stores.adress` look like misspellings. The application uses them exactly as they are.
+    If they are renamed, three files need the new names: `storeRepository.js` and
+    `recipeRepository.js` under `backend/src/repositories/mysql/` (the latter only in a
+    comment), and `backend/scripts/seedMockData.js`; plus one database test.

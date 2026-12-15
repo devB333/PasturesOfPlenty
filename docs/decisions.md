@@ -546,3 +546,147 @@ Whether to add automated screen tests is left for Phase 6.
 | ------- | ----- | --- |
 | `expo-location` | mobile | Asking for and reading the device's location, on phones and in the browser. Planned since Phase 1 (decision 9). Installed with `npx expo install`, which picks the version matching the Expo SDK. |
 
+
+## Database integration
+
+The schema (`schema.sql`) is the project owner's. Everything below is about fitting the
+application to it as it stands; nothing here changes it.
+
+### 53. The data source is chosen by configuration, and mock stays the default
+
+`DATA_SOURCE=mysql` makes `createRepositories()` return MySQL-backed repositories; anything
+else returns the mock ones. Nothing above the repositories knows which it has, which is what
+decision 1 was for: no service, controller, route, or screen changed to make this work, apart
+from passing one new field through to the app (decision 58).
+
+Mock is the default so that a fresh checkout, the tests, and a demo all work with no database
+running. With `mysql`, the server checks at startup that the database answers and has the
+eight tables, and refuses to start if not: a wrong password is one clear line at startup, not
+a 500 on every request. If the database goes away later, requests get 503
+`DATABASE_UNAVAILABLE`, which the app explains.
+
+### 54. Hand-written SQL through one small helper, no ORM
+
+All SQL is in `backend/src/repositories/mysql/`, one file per repository. Each maps rows to
+the shapes the application already used, so the column names (including the three that look
+misspelled) appear in those files and nowhere else. `db.js` is the only place a connection is
+opened; it offers `query` and `transaction` and nothing more.
+
+Values always go to the driver as `?` parameters. Ids deserve a note: the application treats
+them as opaque strings, and MySQL would happily compare the text `12abc` to an integer column
+as 12. So an id is checked to be a whole positive number before any query, and anything else
+is "not found" without touching the database.
+
+An ORM would have meant describing the owner's schema a second time in code and keeping the
+two in step. Eight tables do not need it.
+
+### 55. What the application knows about an ingredient lives in code
+
+The `Ingredients` table holds a name and a description. The application also needs the other
+names a recipe may use ("flour"), a category, and the approximate figures for comparing cups
+with grams. These moved from the mock data into
+`backend/src/reference/ingredientReference.js`, looked up by ingredient name in normalized
+form, so "Whole Milk" in the database finds the entry for "whole milk". This was the plan
+since question 8.
+
+An ingredient in the database that the file does not list is still usable: it matches by its
+own name, and amounts that need a conversion are flagged as estimates, as they always were.
+The mock ingredients are now built from the same file, so both data sources agree.
+
+The cost is that adding an alias means editing code, not data. If the schema ever grows an
+alias table, only `ingredientRepository.js` changes.
+
+### 56. Recipe lines the tables cannot hold are kept in memory
+
+`RecipeIngredients.ingredient_id` is `NOT NULL`. A line the catalog could not identify
+("milk") therefore has no row to go in, yet reporting exactly those lines, with suggestions,
+is one of the things the app is for.
+
+The choices were to drop such lines on save (they would vanish from the screen the moment
+they were typed), to create an ingredient for every unknown name (filling the owner's
+`Ingredients` table with typos), to hide them in an unrelated text column, or to keep them
+outside the database. They are kept in the server's memory, each with its position in the
+recipe, and put back in place when the recipe is read. The same goes for the recipe's
+original text, its skipped lines, and its last-edit time, for which there are no columns.
+
+So within one run of the server a recipe behaves exactly as it does on mock data. After a
+restart, what the tables hold comes back and the rest does not. That is a real limit, stated
+in the README, and lifting it is a schema decision for the owner (question 12).
+
+Memory is updated only after the database transaction commits, so a failed save leaves both
+unchanged.
+
+### 57. A stored line is the ingredient, with the amount to shop for
+
+A row has an ingredient, a quantity, a unit, notes, and an optional flag. It has no place for
+the name as written or for a range. So "2-3 cloves fresh garlic" is stored as garlic, 3,
+clove: the upper end, because that is the amount the application shops for (decision 27). It reads back as "3 cloves garlic".
+
+A line read from the tables is reported as an explicitly chosen ingredient, so the app sends
+the link back on the next save instead of re-matching the name. A recipe typed straight into
+the database by hand is read the same way.
+
+Replacing a recipe's lines deletes its rows and inserts the new ones in one transaction; a
+failure part-way rolls back to the old lines.
+
+### 58. Only `out_of_stock` rules a product out
+
+`Inventory.availability` has four values and defaults to `unknown`. Treating `unknown` as
+unavailable would empty every store whose rows were loaded without a stock status, which is
+the likeliest way for rows to be loaded. Treating it as in stock would claim something nobody
+checked. So an `unknown` product is offered, the status travels with it through the API, and
+the app says "Stock not confirmed" where it would have said "In stock". `low_stock` is offered
+and labeled too. A row with no price is never put in a basket.
+
+This is the same stance as stale prices (decision 36): use what there is, and say what it is.
+
+### 59. Things the schema leaves out, and the stand-ins
+
+- **Store name.** A store is "retailer city" ("Kroger Columbus"). Two stores of one retailer
+  in one city share a name; the address under it tells them apart.
+- **Product category.** A product takes its ingredient's category from the reference table.
+- **Currency.** US dollars, per question 1.
+- **Dates.** `DATETIME` has no time zone. Values are read and written as UTC, which is what
+  `CURRENT_TIMESTAMP` gives on a MySQL server left at its default, as the official Docker
+  image is. A server set to another zone would make new recipes appear hours off.
+- **`Recipes.descriptoin`, `instructions`, `servings`.** Left `NULL`; the app does not ask
+  for them.
+
+### 60. Connecting to MySQL 8.4
+
+Accounts on MySQL 8.4 use `caching_sha2_password`, which only sends a password over TLS or
+encrypted with the server's public key. The driver will not fetch that key over a plain
+connection by default, because someone between the two machines could substitute their own.
+For a database on the same machine there is nobody in between, so fetching the key is allowed
+when the host is `127.0.0.1`, `localhost`, or `::1`, and only then. A database anywhere else
+needs `DB_SSL=true`, which also verifies the server's certificate.
+
+### 61. Ingestion still writes to memory
+
+The ingestion pipeline's output is normalized product-and-price records. The schema has no
+table for those as such; storing them means writing `Products`, `ProductIngredients`, and
+`Inventory` rows, with decisions about which ingredient a fetched product belongs to. That is
+its own piece of work and was not needed to connect the app to the database, so the pipeline
+is unchanged.
+
+### 62. A seed script, and tests against a throwaway server
+
+An empty database gives the app nothing to show, so `npm run db:seed` loads the mock data
+into one. It is deliberately timid: it checks that every table it writes is empty, inserts in
+one transaction, and never updates or deletes. What it inserts is mock data and says so
+(invented names; inventory `source` is `mock`).
+
+The MySQL repositories are tested against a real server, because a stand-in for the driver
+would only prove the code matches the stand-in. Those tests drop and recreate tables, so they
+are fenced in: they run only when `TEST_DB_USER` is set, only against a database whose name
+ends in `_test`, and they build the tables from `schema.sql`. The central test runs one recipe
+through the API over MySQL and over mock data and requires the same baskets, totals, and
+order from both.
+
+During development they ran against a separate, temporary MySQL container, not the owner's.
+
+### 63. Dependency added
+
+| Package | Where | Why |
+| ------- | ----- | --- |
+| `mysql2` | backend | The MySQL driver: connection pooling, parameterized queries, promises. There is no way to talk to MySQL without a driver, and this is the maintained one for Node. |

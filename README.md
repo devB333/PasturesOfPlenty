@@ -3,18 +3,19 @@
 Enter a recipe and get a ranked list of nearby grocery stores that carry what it needs,
 based on ingredient availability, total cost, and distance.
 
-**Status: Phases 1-5 complete.** The backend parses a recipe, resolves each line to a catalog
-ingredient, finds the stores near a location, works out what the recipe would cost at each,
-and ranks them. The mobile app covers the whole flow: enter a recipe, review and correct its
-ingredients, choose where to search, and compare stores. Mock repositories stand in for the
-database, and the data ingestion pipeline runs.
+**Status: Phases 1-5 complete, and the MySQL database can be connected.** The backend parses
+a recipe, resolves each line to a catalog ingredient, finds the stores near a location, works
+out what the recipe would cost at each, and ranks them. The mobile app covers the whole flow:
+enter a recipe, review and correct its ingredients, choose where to search, and compare
+stores. The backend serves mock data by default and the MySQL database when told to
+([Use the MySQL database](#use-the-mysql-database)). The data ingestion pipeline runs.
 
 - [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) - roadmap and status
 - [docs/data-providers.md](docs/data-providers.md) - which data sources can be used, and why
 - [docs/decisions.md](docs/decisions.md) - reasoning behind design choices
 
-> **About the data.** The API currently serves **mock data**: its stores, brands, prices, and
-> inventory are invented. The ingestion pipeline can fetch a **real** US product catalog from
+> **About the data.** Unless it is pointed at the database, the API serves **mock data**: its
+> stores, brands, prices, and inventory are invented. The ingestion pipeline can fetch a **real** US product catalog from
 > the USDA, but no source of real per-store inventory may legally be stored, so store
 > inventory and prices are **simulated** and labeled as such on every record.
 
@@ -25,10 +26,11 @@ database, and the data ingestion pipeline runs.
 | `mobile/`            | React Native app (Expo SDK 58, Expo Router)        |
 | `backend/src/`       | Express 5 REST API                                 |
 | `backend/ingestion/` | Grocery data ingestion pipeline (separate process)  |
-| `backend/mocks/`     | Mock data used in place of the database            |
+| `backend/mocks/`     | Mock data, served when no database is configured   |
+| `schema.sql`         | The MySQL schema, written and owned by the project owner |
 
-There is no database yet, by design. It is being built separately and will be connected in
-a later phase.
+The MySQL database is designed and hosted by the project owner. The backend reads and writes
+it through `backend/src/repositories/mysql/`; it does not create or alter tables.
 
 ## Requirements
 
@@ -73,6 +75,71 @@ Configuration is optional. To change defaults, copy `backend/.env.example` to `b
 | `CORS_ORIGIN` | `http://localhost:8081` | Browser origins allowed (comma-separated or `*`) |
 | `INVENTORY_FRESH_HOURS` | `24`          | A price or stock observation up to this old is "fresh" |
 | `INVENTORY_STALE_HOURS` | `72`          | Older than this it is "stale"; in between, "aging" |
+| `DATA_SOURCE` | `mock`                  | `mock` or `mysql`. See the next section         |
+
+## Use the MySQL database
+
+By default the backend serves mock data and needs no database. To serve the MySQL database
+instead:
+
+1. Start your MySQL server, with the tables from `schema.sql` in it.
+2. Put the connection settings in `backend/.env` (git-ignored; never commit it):
+
+   ```ini
+   DATA_SOURCE=mysql
+   DB_HOST=127.0.0.1
+   DB_PORT=3306
+   DB_USER=your_user
+   DB_PASSWORD=your_password
+   DB_NAME=grocery_db
+   ```
+
+3. `npm start`. The first line it prints ends `data source: mysql`, and `GET /api/health`
+   reports `"dataSource": "mysql"`. If the database cannot be reached, or a table is missing,
+   the server says why and does not start.
+
+To go back to mock data, set `DATA_SOURCE=mock` (or remove the line).
+
+| Variable      | Default      | Purpose                                                    |
+| ------------- | ------------ | ---------------------------------------------------------- |
+| `DB_HOST`     | `127.0.0.1`  | Where the MySQL server is                                  |
+| `DB_PORT`     | `3306`       |                                                            |
+| `DB_USER`     | *(required)* |                                                            |
+| `DB_PASSWORD` | *(empty)*    |                                                            |
+| `DB_NAME`     | `grocery_db` | The database holding the tables                            |
+| `DB_SSL`      | `false`      | `true` to connect over TLS. Needed when the server is on another machine |
+
+**An empty database has nothing to search.** To try the app against MySQL before real data
+exists, `npm run db:seed` fills an *empty* database with the mock data (invented stores,
+brands, and prices; inventory rows are written with source `mock`). It refuses to run if any
+catalog, store, or inventory table already has rows, and it never changes or deletes anything.
+
+What is different with the database behind the API:
+
+- **Recipes are kept.** They are stored in `Recipes` and `RecipeIngredients` and survive a
+  restart.
+- **Ids are the tables' numbers**, as text (`"12"`), not the mock data's `ing-001`.
+- **No demo area.** `demoLocation` is `null`, so the app does not offer "Use the demo area";
+  search by ZIP code or device location.
+- **A store is named by its retailer and city** ("Mock Mart Mockville"), because the schema
+  has no store name.
+- **Stock that nobody confirmed is said to be unconfirmed.** An inventory row whose
+  availability is `unknown` is still offered, and the app shows "Stock not confirmed" for it.
+  Only `out_of_stock` rules a product out.
+
+What the schema has no place for, and what happens instead:
+
+| Not in the schema | What the application does |
+| ----------------- | ------------------------- |
+| Other names for an ingredient ("flour" for all-purpose flour), categories, and unit conversions | Kept in code, in `backend/src/reference/ingredientReference.js`, and looked up by ingredient name. An ingredient that file does not list still works, without aliases or conversions |
+| A recipe line that matched no ingredient (`RecipeIngredients.ingredient_id` is `NOT NULL`) | Kept in the server's memory, so it is shown, with its suggestions, until the server restarts. After a restart only the stored lines come back |
+| A recipe's original text, the lines the parser skipped, and when it was last edited | Also kept in memory only |
+| The name as the recipe wrote it, and the low end of a range ("2-3 cloves") | A stored line reads back under its ingredient's name, with the upper end of the range (3), so the shopper is not left short |
+| A currency | Every price is taken to be US dollars |
+| Raw ingestion records | The ingestion pipeline still keeps its output in memory; it does not write to the database yet |
+
+`Recipes.descriptoin`, `instructions`, and `servings` are left `NULL`: the app does not collect
+them. Dates in `DATETIME` columns are read and written as UTC.
 
 ## Run the ingestion pipeline
 
@@ -183,14 +250,21 @@ or Android.
 
 ```bash
 cd backend
-npm test        # 520 tests
+npm test        # 532 tests
 
 cd ../mobile
-npm test        # 63 tests
+npm test        # 64 tests
 ```
 
 Both use Node's built-in test runner. The backend's API tests start the real Express app on a
-temporary port. The mobile tests cover the app's logic (reading amounts, formatting, search
+temporary port, over mock data, and need no database.
+
+A further 45 backend tests run the MySQL repositories and the whole API against a real MySQL
+server. They are skipped unless `TEST_DB_USER` is set, and they **drop and recreate every
+table**, so they only run against a database whose name ends in `_test`: use a throwaway
+server or database, never the real one. Put `TEST_DB_HOST`, `TEST_DB_PORT`, `TEST_DB_USER`,
+`TEST_DB_PASSWORD`, and `TEST_DB_NAME` in `backend/.env.test` (git-ignored) and run
+`npm run test:db`. The tables are created from `schema.sql`. The mobile tests cover the app's logic (reading amounts, formatting, search
 settings, the editable recipe); the screens themselves are not covered by automated tests.
 
 ## API
