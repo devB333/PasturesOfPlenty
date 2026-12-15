@@ -1,0 +1,21 @@
+{
+  "name": "grocery-app-backend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Express REST API for the recipe-based grocery store application",
+  "type": "module",
+  "engines": {
+    "node": ">=22.9"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "dev": "node --env-file-if-exists=.env --watch src/server.js",
+    "ingest": "node --env-file-if-exists=.env ingestion/cli.js once",
+    "ingest:schedule": "node --env-file-if-exists=.env ingestion/cli.js schedule",
+    "test": "node --test \"tests/**/*.test.js\""
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "node-cron": "^4.6.0"
+  }
+}
