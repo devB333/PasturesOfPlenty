@@ -1,0 +1,155 @@
+import { useEffect, useState } from 'react';
+import { Modal, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { formatQuantity, parseAmountInput, UNIT_OPTIONS, unitLabel } from '../utils/quantity';
+import { colors, radius, spacing, type } from '../utils/theme';
+import { Button } from './Button';
+import { ChoiceChips } from './ChoiceChips';
+import { TextField } from './TextField';
+
+const NAME_MAX_LENGTH = 200; // the backend's limit for an ingredient name
+
+/** The amount of a line as the text shown in the amount box: "1 1/2", "2-3", or "". */
+function amountText(line) {
+  if (line.quantity === null) return '';
+  const first = formatQuantity(line.quantity);
+  return line.quantityMax ? `${first}-${formatQuantity(line.quantityMax)}` : first;
+}
+
+/** The units offered, plus the line's own unit if it is not among them (e.g. "sprig"). */
+function unitOptionsFor(line) {
+  const units = line.unit && !UNIT_OPTIONS.includes(line.unit) ? [...UNIT_OPTIONS, line.unit] : UNIT_OPTIONS;
+  return units.map((unit) => ({ value: unit, label: unit === null ? 'none' : unitLabel(unit) || 'none' }));
+}
+
+/**
+ * A dialog for adding or editing one ingredient line.
+ *
+ * @param {{
+ *   line: object | null,          // the draft line being edited; null hides the dialog
+ *   isNew: boolean,               // adding rather than editing
+ *   onSave: (fields: { quantity, quantityMax, unit, name, preparation, optional }) => void,
+ *   onCancel: () => void,
+ * }} props
+ */
+export function IngredientEditor({ line, isNew, onSave, onCancel }) {
+  const [amount, setAmount] = useState('');
+  const [unit, setUnit] = useState(null);
+  const [name, setName] = useState('');
+  const [preparation, setPreparation] = useState('');
+  const [optional, setOptional] = useState(false);
+  const [errors, setErrors] = useState({});
+
+  // Fill the form each time a line is opened.
+  useEffect(() => {
+    if (!line) return;
+    setAmount(amountText(line));
+    setUnit(line.unit === 'each' ? null : line.unit);
+    setName(line.name);
+    setPreparation(line.preparation ?? '');
+    setOptional(line.optional);
+    setErrors({});
+  }, [line]);
+
+  if (!line) return null;
+
+  const save = () => {
+    const parsed = parseAmountInput(amount);
+    const found = {};
+    if (parsed.error) found.amount = parsed.error;
+    if (name.trim() === '') found.name = 'Enter the ingredient, like "flour" or "olive oil".';
+    // A unit with no number ("cups of flour") says nothing about how much to buy.
+    if (!parsed.error && parsed.quantity === null && unit !== null) found.amount = `Enter how many ${unitLabel(unit, 2)}, or set the unit to "none".`;
+
+    setErrors(found);
+    if (Object.keys(found).length > 0) return;
+
+    onSave({ quantity: parsed.quantity, quantityMax: parsed.quantityMax, unit, name, preparation, optional });
+  };
+
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onCancel}>
+      <View style={styles.backdrop}>
+        <View style={styles.dialog} accessibilityViewIsModal accessibilityRole="none" testID="ingredient-editor">
+          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+            <Text style={styles.title} accessibilityRole="header">
+              {isNew ? 'Add ingredient' : 'Edit ingredient'}
+            </Text>
+
+            <TextField
+              label="Ingredient"
+              value={name}
+              onChangeText={setName}
+              error={errors.name}
+              maxLength={NAME_MAX_LENGTH}
+              autoCapitalize="none"
+              autoFocus={isNew}
+              testID="editor-name"
+            />
+
+            <TextField
+              label="Amount"
+              value={amount}
+              onChangeText={setAmount}
+              error={errors.amount}
+              help='Like 2, 1 1/2, 3/4, or 2-3. Leave empty for "to taste".'
+              autoCapitalize="none"
+              testID="editor-amount"
+            />
+
+            <Text style={styles.label}>Unit</Text>
+            <ChoiceChips label="Unit" options={unitOptionsFor(line)} value={unit} onChange={setUnit} />
+
+            <TextField
+              label="Notes (optional)"
+              value={preparation}
+              onChangeText={setPreparation}
+              help='How it is prepared, like "minced" or "softened".'
+              maxLength={200}
+              autoCapitalize="none"
+              style={styles.notes}
+            />
+
+            <View style={styles.switchRow}>
+              <View style={styles.switchText}>
+                <Text style={styles.label}>Optional ingredient</Text>
+                <Text style={styles.help}>Optional ingredients are priced separately, not in the store total.</Text>
+              </View>
+              <Switch value={optional} onValueChange={setOptional} accessibilityLabel="Optional ingredient" />
+            </View>
+
+            <View style={styles.buttons}>
+              <View style={styles.button}>
+                <Button label="Cancel" onPress={onCancel} variant="secondary" />
+              </View>
+              <View style={styles.button}>
+                <Button label={isNew ? 'Add' : 'Save'} onPress={save} testID="editor-save" />
+              </View>
+            </View>
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: { flex: 1, backgroundColor: 'rgba(17, 24, 39, 0.5)', justifyContent: 'center', padding: spacing.lg },
+  dialog: {
+    width: '100%',
+    maxWidth: 520,
+    maxHeight: '100%',
+    alignSelf: 'center',
+    backgroundColor: colors.background,
+    borderRadius: radius.md,
+    overflow: 'hidden',
+  },
+  content: { padding: spacing.lg },
+  title: { fontSize: type.title, fontWeight: '700', color: colors.text, marginBottom: spacing.lg },
+  label: { fontSize: type.body, fontWeight: '600', color: colors.text, marginBottom: spacing.xs },
+  help: { fontSize: type.small, color: colors.textSubtle },
+  notes: { marginTop: spacing.lg },
+  switchRow: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.xl },
+  switchText: { flex: 1, marginRight: spacing.md },
+  buttons: { flexDirection: 'row', marginHorizontal: -spacing.xs },
+  button: { flex: 1, marginHorizontal: spacing.xs },
+});

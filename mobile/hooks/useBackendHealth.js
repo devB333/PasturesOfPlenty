@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getHealth } from '../services/api';
 
 /**
@@ -38,5 +38,7 @@ export function useBackendHealth() {
     };
   }, [refresh]);
 
-  return { ...state, refresh };
+  // The same object is returned until something changes, so it can be shared
+  // through context without re-rendering every screen on every render.
+  return useMemo(() => ({ ...state, refresh }), [state, refresh]);
 }

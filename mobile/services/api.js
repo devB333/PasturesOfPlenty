@@ -80,3 +80,44 @@ export async function apiRequest(path, { method = 'GET', body, timeoutMs = DEFAU
 export function getHealth() {
   return apiRequest('/api/health');
 }
+
+/** GET /api/recipes - summaries of every stored recipe, newest first. */
+export function listRecipes() {
+  return apiRequest('/api/recipes');
+}
+
+/**
+ * POST /api/recipes - stores a recipe from pasted text and returns it with its
+ * ingredient lines parsed and matched.
+ * @param {{ title?: string | null, text: string }} recipe
+ */
+export function createRecipe({ title, text }) {
+  return apiRequest('/api/recipes', { method: 'POST', body: { title: title || undefined, text } });
+}
+
+/** GET /api/recipes/:id - one recipe with its matched ingredient lines. */
+export function getRecipe(id) {
+  return apiRequest(`/api/recipes/${encodeURIComponent(id)}`);
+}
+
+/**
+ * PUT /api/recipes/:id - replaces the recipe's ingredient lines with the
+ * user's edited ones; the server matches them again and returns the recipe.
+ * @param {string} id
+ * @param {{ ingredients: object[] }} changes Lines from utils/recipeDraft.js toRequestLines().
+ */
+export function updateRecipe(id, { ingredients }) {
+  return apiRequest(`/api/recipes/${encodeURIComponent(id)}`, { method: 'PUT', body: { ingredients } });
+}
+
+/**
+ * POST /api/recipes/:id/match - nearby stores ranked for this recipe.
+ * @param {string} id
+ * @param {{ latitude: number, longitude: number, radiusMiles: number, sort: string, includeOptional: boolean }} search
+ */
+export function matchRecipe(id, { latitude, longitude, radiusMiles, sort, includeOptional }) {
+  return apiRequest(`/api/recipes/${encodeURIComponent(id)}/match`, {
+    method: 'POST',
+    body: { latitude, longitude, radiusMiles, sort, includeOptional },
+  });
+}
