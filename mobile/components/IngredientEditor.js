@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Modal, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { formatQuantity, parseAmountInput, UNIT_OPTIONS, unitLabel } from '../utils/quantity';
 import { colors, radius, spacing, type } from '../utils/theme';
@@ -32,25 +32,21 @@ function unitOptionsFor(line) {
  * }} props
  */
 export function IngredientEditor({ line, isNew, onSave, onCancel }) {
-  const [amount, setAmount] = useState('');
-  const [unit, setUnit] = useState(null);
-  const [name, setName] = useState('');
-  const [preparation, setPreparation] = useState('');
-  const [optional, setOptional] = useState(false);
-  const [errors, setErrors] = useState({});
-
-  // Fill the form each time a line is opened.
-  useEffect(() => {
-    if (!line) return;
-    setAmount(amountText(line));
-    setUnit(line.unit === 'each' ? null : line.unit);
-    setName(line.name);
-    setPreparation(line.preparation ?? '');
-    setOptional(line.optional);
-    setErrors({});
-  }, [line]);
-
   if (!line) return null;
+
+  // The key gives every line its own form, created with that line's values.
+  // Reusing one form and refilling it would show the previous line's values
+  // for a moment, and anything typed in that moment would be mixed into them.
+  return <EditorForm key={line.key} line={line} isNew={isNew} onSave={onSave} onCancel={onCancel} />;
+}
+
+function EditorForm({ line, isNew, onSave, onCancel }) {
+  const [amount, setAmount] = useState(() => amountText(line));
+  const [unit, setUnit] = useState(line.unit === 'each' ? null : line.unit);
+  const [name, setName] = useState(line.name);
+  const [preparation, setPreparation] = useState(line.preparation ?? '');
+  const [optional, setOptional] = useState(line.optional);
+  const [errors, setErrors] = useState({});
 
   const save = () => {
     const parsed = parseAmountInput(amount);

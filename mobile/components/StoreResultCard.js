@@ -73,8 +73,9 @@ const styles = StyleSheet.create({
   address: { fontSize: type.small, color: colors.textMuted, marginTop: 2 },
   totalBlock: { alignItems: 'flex-end' },
   total: { fontSize: type.large, fontWeight: '700', color: colors.text },
-  badges: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', marginTop: spacing.md },
-  coverage: { fontSize: type.body, color: colors.text, marginLeft: spacing.sm },
+  // `gap` rather than a margin, so the count has no stray indent when it wraps under the badge.
+  badges: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: spacing.sm, rowGap: spacing.xs, marginTop: spacing.md },
+  coverage: { fontSize: type.body, color: colors.text },
   missing: { fontSize: type.body, color: colors.text, marginTop: spacing.sm },
   missingLabel: { fontWeight: '600' },
   freshness: { fontSize: type.small, marginTop: spacing.sm },

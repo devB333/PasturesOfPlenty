@@ -12,13 +12,16 @@ function recipeAmount(lines) {
 /**
  * One product to buy at a store: what it is, how many, and what it costs.
  *
- * @param {{ item: object }} props One entry of a result's `items` or `optionalItems`.
+ * @param {{
+ *   item: object,            // one entry of a result's `items` or `optionalItems`
+ *   showPriceAge: boolean,   // note this item's price age; pointless when every item's is the same
+ * }} props
  */
-export function BasketItemRow({ item }) {
+export function BasketItemRow({ item, showPriceAge }) {
   const { product } = item;
   const estimateReason = item.estimated ? estimateReasonLabel(item.basis) : null;
   // Only prices that are not fresh get a note; fresh is the unremarkable case.
-  const freshness = item.freshness === 'fresh' ? null : describeFreshness(item.freshness, item.ageHours);
+  const freshness = showPriceAge && item.freshness !== 'fresh' ? describeFreshness(item.freshness, item.ageHours) : null;
 
   return (
     <View style={styles.row} testID="basket-item">
