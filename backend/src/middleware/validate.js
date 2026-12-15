@@ -5,7 +5,7 @@ import { validationError } from '../utils/httpError.js';
  *
  *   router.post('/', validate({ body: createRecipeBody }), controller.create);
  *
- * Each part of the request (`body`, `query`) is checked by a validator from
+ * Each part of the request (`body`, `query`, `params`) is checked by a validator from
  * src/validators/: a plain function
  *
  *   (input) => { value, issues: [{ path, message }] }
@@ -14,11 +14,12 @@ import { validationError } from '../utils/httpError.js';
  * unknown fields dropped) and `issues` lists everything wrong with it.
  *
  * On success the cleaned values are placed on `req.validated`, and
- * controllers read only from there, never from `req.body` or `req.query`. On
+ * controllers read only from there, never from `req.body`, `req.query`, or
+ * `req.params` (for a part that has a validator). On
  * failure the request ends with a 400 VALIDATION_ERROR listing every issue
  * at once, each path prefixed with the part it came from ("body.text").
  *
- * @param {{ body?: Function, query?: Function }} validators
+ * @param {{ body?: Function, query?: Function, params?: Function }} validators
  */
 export function validate(validators) {
   return (req, res, next) => {

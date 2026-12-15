@@ -14,6 +14,9 @@ import { createGeoSearchService } from './services/geoSearch.service.js';
 import { createStoreService } from './services/store.service.js';
 import { createStoreController } from './controllers/store.controller.js';
 import { createMatchService } from './services/match.service.js';
+import { createLocationService } from './services/location.service.js';
+import { createLocationController } from './controllers/location.controller.js';
+import { loadZipTable } from './utils/zipTable.js';
 
 /**
  * Builds the Express application without starting it, so tests can run it on
@@ -48,6 +51,11 @@ export function createApp({ config, repositories }) {
   });
   const recipeController = createRecipeController({ recipeService, matchService });
 
+  // Reference data read from a file, not from the repositories: it is the
+  // same whichever database is behind them.
+  const locationService = createLocationService({ zipTable: loadZipTable() });
+  const locationController = createLocationController({ locationService });
+
   const app = express();
   app.disable('x-powered-by');
 
@@ -55,7 +63,10 @@ export function createApp({ config, repositories }) {
   app.use(cors(config.corsOrigins));
   app.use(express.json({ limit: '100kb' }));
 
-  app.use('/api', createApiRouter({ healthController, catalogController, recipeController, storeController }));
+  app.use(
+    '/api',
+    createApiRouter({ healthController, catalogController, recipeController, storeController, locationController }),
+  );
 
   app.use(notFoundHandler);
   app.use(errorHandler);
