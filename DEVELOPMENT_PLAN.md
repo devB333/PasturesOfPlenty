@@ -151,6 +151,8 @@ Every API response is one of:
 │   │   ├── scheduler.js       Periodic refresh (node-cron)
 │   │   └── sync.js            One ingestion run: extract, transform, load
 │   ├── mocks/                 Mock data, clearly labeled
+│   ├── data/                  zip-centroids.csv - real ZIP code reference data (US Census)
+│   ├── scripts/               buildZipTable.js - regenerates that file
 │   ├── tests/
 │   ├── package.json
 │   └── .env.example
@@ -193,6 +195,7 @@ Every API response is one of:
 | `GET /api/stores/nearby`         | 4     | Done   |
 | `GET /api/stores/:id/inventory`  | 4     | Done   |
 | `POST /api/recipes/:id/match`    | 4     | Done   |
+| `GET /api/locations/zip/:zip`    | 5     | Done   |
 
 `GET /api/recipes` and `PUT /api/recipes/:id` were added in Phase 5 for the Home screen's list
 and the Recipe screen's edits. The repository interface gained `recipes.update(id, changes)`.
@@ -384,27 +387,30 @@ Design decisions 31-41 in [docs/decisions.md](docs/decisions.md) explain the cho
 - [x] Recipe: show parsed ingredients and whether each was found; add, remove, edit; pick a
       suggested match; continue to the search
 - [x] Search configuration: location permission (`expo-location`), manual location entry
-      (coordinates), a demo-area shortcut while on mock data, radius, sort mode, optional
-      ingredients
+      (ZIP code, or coordinates), a demo-area shortcut while on mock data, radius, sort mode,
+      optional ingredients
+- [x] ZIP code lookup on the backend, `GET /api/locations/zip/:zip`, from a bundled Census
+      table (added after the phase, at the owner's request; question 9)
 - [x] Results: ranked stores with distance, coverage count and percentage, estimated total,
       missing ingredients, freshness; complete vs. partial clearly marked; re-sort in place
 - [x] Store details: products, brands, prices, package sizes, packages required, availability,
       total; unavailable and optional ingredients listed separately
 - [x] Loading, empty, and error states on every screen
 - [x] Backend additions the screens needed: `GET /api/recipes`, `PUT /api/recipes/:id`, and
-      `demoLocation` in `GET /api/health` (12 tests added, 500 total)
-- [x] Tests for the app's logic: 59, run with `npm test` in `mobile/`
+      `demoLocation` in `GET /api/health` (12 tests), then the ZIP lookup (20 tests); 520 total
+- [x] Tests for the app's logic: 63, run with `npm test` in `mobile/`
 
 **How it was verified**
 
 | Check | Result |
 | ----- | ------ |
-| Backend tests | 500 passing |
-| Mobile logic tests | 59 passing |
+| Backend tests | 520 passing |
+| Mobile logic tests | 63 passing |
 | Web build | Bundles without errors (`expo export --platform web`) |
 | Whole flow in a real browser | The built app was driven by a headless Chromium against the real backend: enter a recipe, add / edit / remove lines, pick a suggestion, set a location three ways, search, re-sort, open complete and partial stores. All steps passed |
 | Totals on screen | Match the API's: e.g. the stale store's Alfredo basket, $33.10, 9 of 9 |
 | Failure cases in the browser | Backend unreachable (Home), failed save then retry (Recipe), slow save, server error then retry (Stores), no stores in range, nothing matchable, unknown recipe, location permission denied, invalid coordinates, missing search location |
+| ZIP entry in the browser | From a cold start: empty and malformed ZIP refused without a request; unknown ZIP explained; failed lookup explained; 43215 (typed as ZIP+4, submitted with Enter) set the location and the search found the 4 mock stores; 10001 found none, with a hint |
 | Screen sizes | 320 px wide: no sideways scrolling. 1280 px wide: content stays in a 720 px column |
 | A fault found this way | The ingredient editor briefly showed the previously edited line's values, and input typed in that instant was mixed into them (editing 1 lb to 2 saved 12). Fixed; see decision 50 |
 
@@ -413,8 +419,9 @@ Design decisions 31-41 in [docs/decisions.md](docs/decisions.md) explain the cho
 - **Only the web build was run.** The app has not been run on iOS or Android. Nothing in it
   is web-specific, but native behavior (the permission dialog, the keyboard, the modal) is
   untested.
-- **Manual location entry is latitude and longitude.** Entering an address or ZIP code needs
-  a geocoding service, which is a decision for the project owner (question 9).
+- **Manual location entry is a ZIP code or coordinates, not a street address.** A ZIP code
+  gives one point for the whole area, so distances are measured from roughly its centre. A
+  few ZIP codes (PO-box-only ones) are not in the table.
 - **The screens have no automated tests.** The browser walkthrough was a one-off check, not a
   kept test suite. Whether to add one is a Phase 6 decision.
 - **Recipes cannot be renamed or deleted** in the app, and are lost when the backend restarts
@@ -488,13 +495,11 @@ None of the open items block Phase 6.
    (today `conversions` in `backend/mocks/ingredients.js`; a reference table in the code once
    the database supplies the ingredients). Package counts always round up, and uncertain
    figures lean toward buying more.
-9. **Entering a location by address or ZIP code.** *Open.* The app can use the device's
-   location or typed coordinates. Typing "43215" or a street address needs a geocoding
-   service to turn it into coordinates. The options: the phone's built-in geocoder (free, no
-   key, but it does not work in the web build); a hosted service such as the US Census
-   geocoder (free, US addresses only) or Google or Mapbox (an API key, usage limits, possibly
-   cost); or a ZIP-code table stored in your database. Tell me which you prefer, or whether
-   coordinates and device location are enough.
-10. **Trying the app on a phone.** *Open.* Everything so far was run as the web build
+9. **Entering a location by address or ZIP code.** *Answered (2026-12-15): ZIP code, for
+   now.* Built as a lookup table bundled with the backend (US Census data), so it needs no
+   key or outside service. Street addresses are not supported; they would need a geocoding
+   service. *Still open:* whether you want the ZIP table to live in your database instead of
+   a file once the database exists. It works as it is either way.
+10. **Trying the app on a phone.** *Open; the owner will try it later (2026-12-15).* Everything so far was run as the web build
     (question 4). Running it in Expo Go on a phone would exercise the real permission dialog
     and keyboard. It needs the network setup described in `README.md`.

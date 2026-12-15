@@ -135,11 +135,12 @@ unreachable** with the address it tried.
 | **Stores** | Nearby stores, ranked. Each shows distance, how much of the recipe it has, the total, what is missing, and how old its prices are. |
 | **Store** | What to buy at one store: product, package size, number of packages, price, and what it cannot supply. |
 
-**Choosing a location.** There are three ways:
+**Choosing a location.** There are four ways:
 
-- *Use the demo area* - offered while the backend serves mock data. **Use this one for now:**
-  the mock stores are all placed around one point, so a search around your real location
-  finds nothing.
+- *ZIP code* - type a US ZIP code. **While the backend serves mock data, use 43215:** the
+  mock stores are all placed around one point there, so a search anywhere else finds nothing.
+- *Use the demo area* - offered while the backend serves mock data; the same place, in one
+  press.
 - *Use my current location* - the device or browser asks for permission first. The
   coordinates go only to this project's backend, for that one search, and are not stored.
 - *Enter coordinates instead* - type a latitude and longitude.
@@ -182,10 +183,10 @@ or Android.
 
 ```bash
 cd backend
-npm test        # 500 tests
+npm test        # 520 tests
 
 cd ../mobile
-npm test        # 59 tests
+npm test        # 63 tests
 ```
 
 Both use Node's built-in test runner. The backend's API tests start the real Express app on a
@@ -215,6 +216,7 @@ Every response has the same envelope:
 | `GET /api/stores` | List stores |
 | `GET /api/stores/nearby` | Stores within a radius of a point, nearest first |
 | `GET /api/stores/:id/inventory` | What one store lists, with prices and the age of each observation |
+| `GET /api/locations/zip/:zip` | The coordinates of a US ZIP code, e.g. `{ "zip": "43215", "latitude": 39.9669, "longitude": -83.013 }`. Unknown ZIP: 404 `ZIP_NOT_FOUND` |
 
 Invalid input is answered with status 400 and code `VALIDATION_ERROR`; `error.details.issues`
 lists every problem with the path of the field it concerns (`body.ingredients[2].unit`).
@@ -327,6 +329,18 @@ has the same fields as a structured line in `POST /api/recipes`. The lines repla
 ones entirely and are matched again; a line with an `ingredientId` is taken as that
 ingredient. The original text and the list of skipped lines are kept. The response is the
 updated recipe, in the same shape as `GET /api/recipes/:id`, with `updatedAt` set.
+
+### ZIP codes
+
+ZIP codes are looked up in `backend/data/zip-centroids.csv`: 33,791 US ZIP code areas, each
+with one point inside it (roughly the centre), from the US Census Bureau's public-domain
+Gazetteer file. The lookup happens on this project's backend, so a ZIP code someone types is
+never sent to an outside service, and no API key is involved. This is real reference data,
+not mock data.
+
+A few real ZIP codes are missing: the Census file covers areas where people live, not ZIP
+codes used only for PO boxes or a single organization. To refresh the table from a newer
+Census file, see the instructions at the top of `backend/scripts/buildZipTable.js`.
 
 ### Ranking stores for a recipe
 

@@ -474,13 +474,34 @@ lighter on the battery) and only while in use; background location is switched o
 anywhere. If permission is refused or no position comes back, the screen says so and the
 other two ways of setting a location remain.
 
-### 47. Manual location is coordinates, for now
+### 47. Manual location: a ZIP code, from a table on the backend
 
-The plan calls for manual location entry. Typing an address or ZIP code needs a geocoding
-service, and none can be chosen without the owner: the phone's own geocoder does not work in
-the web build (the only build in use), and hosted ones need an account or key. So manual
-entry is a latitude and longitude, validated, with a note that US longitudes are negative.
-The choice of a geocoder is question 9 in the plan.
+The plan calls for manual location entry. It began as a typed latitude and longitude, because
+turning an address or ZIP code into coordinates needs a geocoder and that choice was the
+owner's. The owner chose ZIP codes (2026-12-15).
+
+ZIP codes are looked up in a file bundled with the backend: the US Census Bureau's list of
+ZIP code areas with one point inside each (public domain, 33,791 rows, under 1 MB). Compared
+with calling a geocoding service:
+
+- nothing the user types leaves this project's backend;
+- no API key, account, usage limit, or cost;
+- it cannot fail during a demo because someone else's service is down;
+- it works in the web build, which the phone's built-in geocoder does not.
+
+What it gives up: street addresses, and a few ZIP codes used only for PO boxes or single
+organizations, which the Census list leaves out (the app says "not found" for those). A ZIP
+code is also only one point for a whole area, so distances are measured from about its
+centre; for "stores within 10 miles" that is good enough.
+
+The file is reference data, not part of the owner's database and not a schema proposal: it is
+read by `utils/zipTable.js`, behind `locationService`, and could be replaced by a database
+table or a geocoding service without the endpoint or the app changing. It is real data, so
+it is not labeled as mock. `scripts/buildZipTable.js` rebuilds it from a newer Census file.
+
+Coordinate entry stays available behind "Enter coordinates instead". While the backend serves
+mock data, the health check reports the ZIP code the mock stores surround (43215), and the
+app shows it next to the ZIP box.
 
 ### 48. Mock data is labeled on screen
 
