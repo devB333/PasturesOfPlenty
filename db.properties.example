@@ -1,0 +1,17 @@
+# Database connection settings (example).
+#
+# Copy this file to backend/.env and fill in your own user and password:
+#
+#   cp db.properties.example backend/.env
+#
+# backend/.env is git-ignored. Never put a real password in this file.
+# Every other setting is optional; backend/.env.example lists them all.
+
+DATA_SOURCE=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_USER=your_user
+DB_PASSWORD=your_password
+DB_NAME=grocery_db
+# true to connect over TLS; needed when the server is on another machine.
+DB_SSL=false

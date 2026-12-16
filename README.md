@@ -19,6 +19,86 @@ stores. The backend serves mock data by default and the MySQL database when told
 > the USDA, but no source of real per-store inventory may legally be stored, so store
 > inventory and prices are **simulated** and labeled as such on every record.
 
+## Set up and run
+
+From a fresh copy of the project to the app running on MySQL. Run the commands from the
+project folder, in bash (on Windows, use WSL or Git Bash).
+
+You need [Node.js](https://nodejs.org) 22.9 or newer, and MySQL 8: either your own server or
+Docker.
+
+**1. Install the MySQL driver and the other dependencies**
+
+```bash
+(cd backend && npm install)
+(cd mobile && npm install)
+```
+
+The driver is [`mysql2`](https://www.npmjs.com/package/mysql2), the Node.js equivalent of
+Connector/J in Java. It is listed in `backend/package.json`, which does the job
+`requirements.txt` does in Python, so the first command installs it.
+
+**2. Start MySQL**
+
+Skip this if you already have a server. With Docker, create a file named `.env` in the project
+folder holding a root password of your choice (it is git-ignored):
+
+```ini
+MYSQL_ROOT_PASSWORD=your_password
+```
+
+```bash
+docker compose up -d
+```
+
+The first start takes up to a minute. If step 3 cannot connect, wait a little and try again.
+
+**3. Create the database and import the data**
+
+`schema.sql` creates the eight tables. `seed.sql` fills them with the catalog, stores, and
+inventory. Both expect an empty database.
+
+With the Docker server from step 2:
+
+```bash
+docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -e "CREATE DATABASE grocery_db"'
+docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot grocery_db' < schema.sql
+docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot grocery_db' < seed.sql
+```
+
+With your own server (each command asks for the password):
+
+```bash
+mysql -u your_user -p -e "CREATE DATABASE grocery_db"
+mysql -u your_user -p grocery_db < schema.sql
+mysql -u your_user -p grocery_db < seed.sql
+```
+
+In DBeaver: create a database named `grocery_db`, make it the active one, then open each file
+and choose *Execute SQL Script*, `schema.sql` first.
+
+**4. Enter the connection settings**
+
+```bash
+cp db.properties.example backend/.env
+```
+
+Edit `backend/.env` and set `DB_USER` and `DB_PASSWORD`. With the Docker server, the user is
+`root` and the password is the one from step 2. The file is git-ignored; never commit it.
+
+**5. Run the app**
+
+```bash
+cd backend && npm start             # first terminal: the API
+cd mobile && npx expo start --web   # second terminal: the app
+```
+
+The API should print a line ending `data source: mysql`. The app opens at
+<http://localhost:8081>. Press *Fill in an example*, then *Read ingredients*, then *Find
+stores*, and search near ZIP code **43215**, where the seeded stores are.
+
+The sections below cover each part in more detail.
+
 ## Components
 
 | Folder               | What it is                                         |
@@ -29,6 +109,8 @@ stores. The backend serves mock data by default and the MySQL database when told
 | `cloudflare/`        | Worker that puts the web app online, with a password |
 | `backend/mocks/`     | Mock data, served when no database is configured   |
 | `schema.sql`         | The MySQL schema, written and owned by the project owner |
+| `seed.sql`           | Mock catalog, stores, and inventory, to import after `schema.sql` |
+| `db.properties.example` | Example database settings, to copy to `backend/.env` |
 
 The MySQL database is designed and hosted by the project owner. The backend reads and writes
 it through `backend/src/repositories/mysql/`; it does not create or alter tables.
@@ -110,8 +192,8 @@ To go back to mock data, set `DATA_SOURCE=mock` (or remove the line).
 | `DB_NAME`     | `grocery_db` | The database holding the tables                            |
 | `DB_SSL`      | `false`      | `true` to connect over TLS. Needed when the server is on another machine |
 
-**An empty database has nothing to search.** To try the app against MySQL before real data
-exists, `npm run db:seed` fills an *empty* database with the mock data (invented stores,
+**An empty database has nothing to search.** Import `seed.sql` (see [Set up and run](#set-up-and-run)).
+Alternatively, `npm run db:seed` fills an *empty* database with the mock data (invented stores,
 brands, and prices; inventory rows are written with source `mock`). It refuses to run if any
 catalog, store, or inventory table already has rows, and it never changes or deletes anything.
 
