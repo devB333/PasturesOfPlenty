@@ -1,20 +1,20 @@
 import { useCallback, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Text } from '../components/Text';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { BackendStatusCard } from '../components/BackendStatusCard';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { MockDataNotice } from '../components/MockDataNotice';
+import { RecipeListItem } from '../components/RecipeListItem';
 import { Screen } from '../components/Screen';
 import { SectionHeading } from '../components/SectionHeading';
 import { EmptyView, ErrorView, LoadingView } from '../components/StateViews';
 import { TextField } from '../components/TextField';
 import { useBackend } from '../context/AppProvider';
 import { useAsyncData } from '../hooks/useAsyncData';
-import { createRecipe, listRecipes } from '../services/api';
-import { formatDate, plural } from '../utils/format';
-import { colors, raised, spacing, titleShadow, type } from '../utils/theme';
+import { createRecipe, deleteRecipe, listRecipes } from '../services/api';
+import { colors, spacing, titleShadow, type } from '../utils/theme';
 
 const TEXT_MAX_LENGTH = 20000; // the backend's limit for recipe text
 const TITLE_MAX_LENGTH = 200;
@@ -56,6 +56,16 @@ export default function HomeScreen() {
       focusedBefore.current = true;
     }, [reloadRecipes]),
   );
+
+  const removeRecipe = async (id) => {
+    try {
+      await deleteRecipe(id);
+    } catch (error) {
+      // Already gone, e.g. deleted in another window: what the user wanted.
+      if (error.code !== 'NOT_FOUND') throw error;
+    }
+    reloadRecipes();
+  };
 
   const submit = async () => {
     if (text.trim() === '') {
@@ -146,22 +156,12 @@ export default function HomeScreen() {
       ) : null}
       {recipes.status === 'ready'
         ? recipes.data.map((recipe) => (
-            <Pressable
+            <RecipeListItem
               key={recipe.id}
-              onPress={() => router.push(`/recipes/${recipe.id}`)}
-              accessibilityRole="button"
-              accessibilityLabel={`${recipe.title}, ${plural(recipe.ingredientCount, 'ingredient')}, ${formatDate(recipe.createdAt)}`}
-              testID="recipe-link"
-              style={({ pressed }) => [styles.recipe, pressed && styles.recipePressed]}
-            >
-              <View style={styles.recipeText}>
-                <Text style={styles.recipeTitle}>{recipe.title}</Text>
-                <Text style={styles.recipeMeta}>
-                  {plural(recipe.ingredientCount, 'ingredient')} {'·'} {formatDate(recipe.createdAt)}
-                </Text>
-              </View>
-              <Text style={styles.chevron}>{'›'}</Text>
-            </Pressable>
+              recipe={recipe}
+              onOpen={() => router.push(`/recipes/${recipe.id}`)}
+              onDelete={() => removeRecipe(recipe.id)}
+            />
           ))
         : null}
     </Screen>
@@ -173,19 +173,4 @@ const styles = StyleSheet.create({
   title: { fontSize: type.title, color: colors.text, ...titleShadow, marginBottom: spacing.xs },
   subtitle: { fontSize: type.body, lineHeight: 22, color: colors.textMuted, marginBottom: spacing.lg },
   example: { marginTop: spacing.sm, alignItems: 'center' },
-  recipe: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    minHeight: 60,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.lg,
-    marginBottom: spacing.sm,
-    ...raised,
-    backgroundColor: colors.surface,
-  },
-  recipePressed: { backgroundColor: colors.neutralBackground },
-  recipeText: { flex: 1 },
-  recipeTitle: { fontSize: type.large, color: colors.text },
-  recipeMeta: { fontSize: type.small, color: colors.textMuted, marginTop: 2 },
-  chevron: { fontSize: 28, color: colors.primary, marginLeft: spacing.sm },
 });

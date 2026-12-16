@@ -110,6 +110,11 @@ export function updateRecipe(id, { ingredients }) {
   return apiRequest(`/api/recipes/${encodeURIComponent(id)}`, { method: 'PUT', body: { ingredients } });
 }
 
+/** DELETE /api/recipes/:id - deletes a recipe for good. */
+export function deleteRecipe(id) {
+  return apiRequest(`/api/recipes/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
 /**
  * POST /api/recipes/:id/match - nearby stores ranked for this recipe.
  * @param {string} id
