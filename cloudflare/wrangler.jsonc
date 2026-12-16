@@ -1,0 +1,19 @@
+{
+  "name": "grocery-finder",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    // The web build of the mobile app: `npx expo export --platform web` in mobile/.
+    "directory": "../mobile/dist",
+    "binding": "ASSETS",
+    // Expo Router resolves paths like /recipes/12 in the browser.
+    "not_found_handling": "single-page-application",
+    // Without this, files would be served before the password is checked.
+    "run_worker_first": true
+  },
+  // The Express API, reached over the "grocery-app" Cloudflare Tunnel. It has no
+  // public address: only this binding can use it.
+  "vpc_services": [{ "binding": "API", "service_id": "01a27fee-c1a8-73d3-a700-7ce1a6a795c7" }]
+}

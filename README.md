@@ -26,6 +26,7 @@ stores. The backend serves mock data by default and the MySQL database when told
 | `mobile/`            | React Native app (Expo SDK 58, Expo Router)        |
 | `backend/src/`       | Express 5 REST API                                 |
 | `backend/ingestion/` | Grocery data ingestion pipeline (separate process)  |
+| `cloudflare/`        | Worker that puts the web app online, with a password |
 | `backend/mocks/`     | Mock data, served when no database is configured   |
 | `schema.sql`         | The MySQL schema, written and owned by the project owner |
 
@@ -259,6 +260,37 @@ This project was set up from WSL with the files on the Windows drive.
 Only the web build has been run and tested, through Phase 5. The emulator and phone setups
 above are standard Expo behavior but were not exercised, and the app has not been run on iOS
 or Android.
+
+## Use the app from another computer
+
+`cloudflare/` holds a Cloudflare Worker, <https://grocery-finder.mypage-dev.workers.dev>, that
+serves the web build of the app and forwards `/api` requests to the backend on this computer.
+They travel through a Cloudflare Tunnel (`grocery-app`) that has no public address, so only
+the Worker can use it. MySQL is not exposed.
+
+The API has no login, so the Worker asks for a password before serving anything. The browser
+also asks for a user name; any will do. The password is in `cloudflare/.env` (git-ignored).
+
+This computer must be on, with MySQL and these two commands running:
+
+```bash
+cd backend && npm start
+npx wrangler tunnel run grocery-app     # in a second terminal
+```
+
+After changing the app, build and deploy it again (run `npx wrangler login` first if
+asked):
+
+```bash
+cd mobile
+EXPO_PUBLIC_API_URL=https://grocery-finder.mypage-dev.workers.dev npx expo export --platform web
+cd ../cloudflare
+npx wrangler deploy
+```
+
+To change the password, run `npx wrangler secret put APP_PASSWORD` in `cloudflare/`. To take
+the app offline, stop the tunnel (the API becomes unreachable) or run `npx wrangler delete`
+in `cloudflare/` (the Worker is removed).
 
 ## Tests
 
