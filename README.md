@@ -196,7 +196,7 @@ unreachable** with the address it tried.
 
 | Screen | What it does |
 | ------ | ------------ |
-| **Home** | Paste a recipe (or press *Fill in an example*). Lists the recipes entered so far. |
+| **Home** | Paste a recipe (or press *Fill in an example*). Lists the recipes entered so far; *Delete* removes one, after asking. |
 | **Recipe** | Shows each ingredient that was read and whether it was found in the catalog. Add, edit, or remove lines, or pick a suggested match. Each change is saved as you make it. |
 | **Find stores** | Choose the location, the distance, and how to order the results. |
 | **Stores** | Nearby stores, ranked. Each shows distance, how much of the recipe it has, the total, what is missing, and how old its prices are. |
@@ -300,6 +300,7 @@ Every response has the same envelope:
 | `POST /api/recipes` | Create a recipe from text or from structured ingredient lines |
 | `GET /api/recipes/:id` | A stored recipe, matched against the current catalog |
 | `PUT /api/recipes/:id` | Replace a recipe's ingredient lines (and optionally its title); the lines are matched again |
+| `DELETE /api/recipes/:id` | Delete a recipe and its ingredient lines, for good |
 | `POST /api/recipes/:id/match` | Rank nearby stores for a recipe |
 | `GET /api/stores` | List stores |
 | `GET /api/stores/nearby` | Stores within a radius of a point, nearest first |

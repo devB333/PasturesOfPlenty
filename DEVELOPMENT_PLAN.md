@@ -197,6 +197,7 @@ Every API response is one of:
 | `POST /api/recipes`              | 3     | Done   |
 | `GET /api/recipes/:id`           | 3     | Done   |
 | `PUT /api/recipes/:id`           | 5     | Done   |
+| `DELETE /api/recipes/:id`        | later | Done   |
 | `GET /api/stores`                | 4     | Done   |
 | `GET /api/stores/nearby`         | 4     | Done   |
 | `GET /api/stores/:id/inventory`  | 4     | Done   |
@@ -430,8 +431,8 @@ Design decisions 31-41 in [docs/decisions.md](docs/decisions.md) explain the cho
   few ZIP codes (PO-box-only ones) are not in the table.
 - **The screens have no automated tests.** The browser walkthrough was a one-off check, not a
   kept test suite. Whether to add one is a Phase 6 decision.
-- **Recipes cannot be renamed or deleted** in the app, and are lost when the backend restarts
-  (they live in the mock repository's memory until the database exists).
+- **Recipes cannot be renamed** in the app. With mock data they are lost when the backend
+  restarts; with MySQL they are kept. (Deleting was added on 2026-12-16.)
 - **Search settings are remembered only until the app is closed.**
 
 ### Phase 6 - Testing

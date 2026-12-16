@@ -750,3 +750,11 @@ not), drawn as a sunken slot with a block that sits left or right.
 | Package | Where | Why |
 | ------- | ----- | --- |
 | `expo-font` | mobile | Loads the bundled pixel font on phones and in the browser. Installed with `npx expo install`, which picks the version matching the Expo SDK. |
+
+### 69. Deleting a recipe
+
+`DELETE /api/recipes/:id` removes the `Recipes` row; the schema's `ON DELETE CASCADE` removes
+its `RecipeIngredients` rows, so no schema change was needed. There is no undo, so the Home
+screen asks first. It asks inside the list row, because React Native's `Alert` dialog does
+nothing in the web build. If the server says the recipe is already gone, the app treats that
+as success and refreshes the list.
