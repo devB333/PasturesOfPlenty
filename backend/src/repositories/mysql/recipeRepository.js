@@ -192,6 +192,19 @@ export function createMysqlRecipeRepository(db) {
       return read(db, key);
     },
 
+    /**
+     * Deletes a recipe. Its RecipeIngredients rows go with it: the schema
+     * declares that foreign key ON DELETE CASCADE. Returns false for an
+     * unknown id.
+     */
+    async remove(id) {
+      const key = toKey(id);
+      if (key === null) return false;
+      const result = await db.query('DELETE FROM Recipes WHERE recipe_id = ?', [key]);
+      session.delete(id);
+      return result.affectedRows > 0;
+    },
+
     /** All recipes, most recently created first. */
     async findAll() {
       const recipes = await db.query('SELECT recipe_id, name, created_at FROM Recipes ORDER BY created_at DESC, recipe_id DESC');

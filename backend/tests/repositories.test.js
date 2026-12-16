@@ -232,6 +232,17 @@ describe('recipe repository', () => {
     assert.equal(await recipes.update('no-such-id', { title: 'x' }), null);
   });
 
+  test('remove deletes one recipe, and returns false for an unknown id', async () => {
+    const recipes = createMockRecipeRepository();
+    const first = await recipes.create({ title: 'First' });
+    const second = await recipes.create({ title: 'Second' });
+
+    assert.equal(await recipes.remove(first.id), true);
+    assert.equal(await recipes.remove(first.id), false);
+    assert.equal(await recipes.remove('no-such-id'), false);
+    assert.deepEqual((await recipes.findAll()).map((recipe) => recipe.id), [second.id]);
+  });
+
   test('later changes to the input object do not affect the stored recipe', async () => {
     const recipes = createMockRecipeRepository();
     const input = { title: 'Alfredo', ingredients: [{ name: 'garlic' }] };

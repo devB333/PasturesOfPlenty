@@ -35,6 +35,7 @@
 //                findAll()               -> Recipe[] (newest first)
 //                update(id, changes)     -> Recipe | null  (replaces the given
 //                                           fields, sets updatedAt)
+//                remove(id)              -> boolean  (false for an unknown id)
 //   ingestedRecords
 //                saveMany(records)       -> { inserted, updated }
 //                findAll()               -> NormalizedRecord[]

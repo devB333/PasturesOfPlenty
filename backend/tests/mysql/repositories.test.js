@@ -414,6 +414,29 @@ describe('MySQL repositories', { skip: testSettings.skip }, () => {
       assert.deepEqual(await repositories.recipes.findById(created.id), created);
     });
 
+    test('remove deletes the recipe and its lines, and leaves other recipes and the catalog alone', async () => {
+      const lines = [line({ quantity: 1, name: 'garlic', ingredientId: garlic, matchMethod: 'exact' }), line({ name: 'milk' })];
+      const doomed = await repositories.recipes.create({ title: 'Doomed', ingredients: lines });
+      const kept = await repositories.recipes.create({ title: 'Kept', ingredients: lines });
+      const lineCount = async (id) =>
+        (await db.query('SELECT COUNT(*) AS count FROM RecipeIngredients WHERE recipe_id = ?', [id]))[0].count;
+      assert.equal(await lineCount(doomed.id), 1);
+
+      assert.equal(await repositories.recipes.remove(doomed.id), true);
+
+      assert.equal(await repositories.recipes.findById(doomed.id), null);
+      assert.equal(await lineCount(doomed.id), 0);
+      assert.deepEqual(await repositories.recipes.findById(kept.id), kept);
+      assert.equal((await repositories.ingredients.findById(garlic)).name, 'garlic');
+      assert.equal(await repositories.recipes.remove(doomed.id), false);
+    });
+
+    test('remove returns false for an unknown id and for text that is not an id', async () => {
+      for (const id of ['999999', ...NOT_IDS]) {
+        assert.equal(await repositories.recipes.remove(id), false, `id "${id}"`);
+      }
+    });
+
     test('unknown ids: findById and update return null', async () => {
       assert.equal(await repositories.recipes.findById('999999'), null);
       assert.equal(await repositories.recipes.update('999999', { title: 'x' }), null);

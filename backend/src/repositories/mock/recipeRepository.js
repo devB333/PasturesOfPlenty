@@ -35,6 +35,14 @@ export function createMockRecipeRepository(seed = []) {
       return structuredClone(recipes[index]);
     },
 
+    /** Deletes a recipe. Returns false for an unknown id. */
+    async remove(id) {
+      const index = recipes.findIndex((item) => item.id === id);
+      if (index === -1) return false;
+      recipes.splice(index, 1);
+      return true;
+    },
+
     /** All recipes, most recently created first. */
     async findAll() {
       return structuredClone(recipes).reverse();

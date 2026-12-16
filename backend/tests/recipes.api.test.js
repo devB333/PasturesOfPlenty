@@ -448,6 +448,38 @@ describe('recipe endpoints', () => {
     });
   });
 
+  describe('DELETE /api/recipes/:id', () => {
+    const remove = async (id) => {
+      const res = await fetch(`${server.baseUrl}/api/recipes/${id}`, { method: 'DELETE' });
+      return { status: res.status, body: await res.json() };
+    };
+
+    test('deletes that recipe and no other', async () => {
+      const doomed = (await post({ title: 'Doomed', text: '2 eggs' })).body.data;
+      const kept = (await post({ title: 'Kept', text: '2 eggs' })).body.data;
+
+      const response = await remove(doomed.id);
+
+      assert.equal(response.status, 200);
+      assert.deepEqual(response.body, { success: true, data: { id: doomed.id } });
+      assert.equal((await get(`/api/recipes/${doomed.id}`)).status, 404);
+      const ids = (await get('/api/recipes')).body.data.map((recipe) => recipe.id);
+      assert.ok(!ids.includes(doomed.id));
+      assert.ok(ids.includes(kept.id));
+    });
+
+    test('an unknown or already deleted recipe is a 404', async () => {
+      const recipe = (await post({ text: '2 eggs' })).body.data;
+      await remove(recipe.id);
+
+      for (const id of [recipe.id, 'no-such-recipe']) {
+        const response = await remove(id);
+        assert.equal(response.status, 404);
+        assert.equal(response.body.error.code, 'NOT_FOUND');
+      }
+    });
+  });
+
   describe('GET /api/recipes/:id', () => {
     test('returns the recipe exactly as it was returned on creation', async () => {
       const created = await post({ text: ALFREDO });

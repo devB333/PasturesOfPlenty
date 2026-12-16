@@ -13,7 +13,7 @@ const ingredientSummary = ({ id, name, category }) => ({ id, name, category });
 export const shoppingAmount = (line) => ({ quantity: line.quantityMax ?? line.quantity, unit: line.unit });
 
 /**
- * Creates and reads recipes.
+ * Creates, reads, edits, and deletes recipes.
  *
  * A recipe is stored as its parsed ingredient lines plus, for each line, the
  * id of the catalog ingredient it resolved to. The candidate products are
@@ -211,6 +211,12 @@ export function createRecipeService({ repositories, productMatchingService }) {
         ingredients: resolveLines(ingredients, createIngredientResolver(catalog)),
       });
       return describe(updated);
+    },
+
+    /** Deletes a recipe for good; there is no undo. */
+    async deleteRecipe(id) {
+      if (!(await repositories.recipes.remove(id))) throw notFound(`No recipe with id "${id}".`);
+      return { id };
     },
 
     /**

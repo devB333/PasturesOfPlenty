@@ -18,6 +18,10 @@ export function createRecipeController({ recipeService, matchService }) {
       sendSuccess(res, await recipeService.getRecipe(req.params.id));
     },
 
+    async deleteRecipe(req, res) {
+      sendSuccess(res, await recipeService.deleteRecipe(req.params.id));
+    },
+
     async matchRecipe(req, res) {
       sendSuccess(res, await matchService.matchRecipe(req.params.id, req.validated.body));
     },

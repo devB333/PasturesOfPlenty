@@ -9,6 +9,7 @@ export function createRecipeRouter(recipeController) {
   router.post('/', validate({ body: createRecipeBody }), recipeController.createRecipe);
   router.get('/:id', recipeController.getRecipe);
   router.put('/:id', validate({ body: updateRecipeBody }), recipeController.updateRecipe);
+  router.delete('/:id', recipeController.deleteRecipe);
   router.post('/:id/match', validate({ body: matchRecipeBody }), recipeController.matchRecipe);
   return router;
 }
